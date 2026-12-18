@@ -46,6 +46,33 @@ class ScaleManagerPanelTest {
     }
 
     @Test
+    void 空电子秤列表可显示并等待扫描添加() throws Exception {
+        dataSource = new SingleConnectionDataSource("jdbc:sqlite:" + dir.resolve("empty-scale-ui.db"), true);
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        ConfigService config = new ConfigService(jdbc, new DbInitializer(jdbc));
+        ScaleRegistry registry = new ScaleRegistry(config);
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        CountDownLatch done = new CountDownLatch(1);
+        Platform.runLater(() -> {
+            try {
+                UiLogService logs = new UiLogService();
+                new ScaleManagerPanel(registry, logs).build();
+                var scalePanel = new ScalePanel(new ScaleService(config, registry), config, logs, registry).build();
+                @SuppressWarnings("unchecked")
+                ComboBox<ScaleProfile> combo = (ComboBox<ScaleProfile>) scalePanel.lookup(".combo-box");
+                assertTrue(combo.getItems().isEmpty());
+                assertNull(combo.getValue());
+            } catch (Throwable e) {
+                failure.set(e);
+            } finally {
+                done.countDown();
+            }
+        });
+        assertTrue(done.await(10, TimeUnit.SECONDS));
+        assertNull(failure.get(), failure.get() == null ? "" : failure.get().toString());
+    }
+
+    @Test
     void 三秤管理与称重选择界面可实际创建() throws Exception {
         dataSource = new SingleConnectionDataSource("jdbc:sqlite:" + dir.resolve("scale-ui.db"), true);
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);

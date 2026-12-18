@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 /** 最多三台电子秤的命名配置与当前设备选择。 */
@@ -28,14 +29,10 @@ public class ScaleRegistry {
     public List<ScaleProfile> list() {
         String json = config.get(ConfigKeys.SCALE_PROFILES);
         if (json == null || json.isBlank()) {
-            return List.of(new ScaleProfile("default", "电子秤 1",
-                    config.get(ConfigKeys.SCALE_PORT), ""));
+            return List.of();
         }
         try {
             List<ScaleProfile> profiles = MAPPER.readValue(json, PROFILE_LIST);
-            if (profiles.isEmpty()) {
-                throw new IllegalStateException("至少需要保留一台电子秤");
-            }
             return List.copyOf(profiles);
         } catch (Exception e) {
             if (e instanceof IllegalStateException illegalState) {
@@ -45,11 +42,25 @@ public class ScaleRegistry {
         }
     }
 
+    public ScaleProfile get(int index) {
+        if (index < 1 || index > 3) {
+            throw new IllegalArgumentException("电子秤编号仅支持 1–3: " + index);
+        }
+        String number = Integer.toString(index);
+        return list().stream().filter(profile -> profile.name().contains(number)).findFirst()
+                .orElseThrow(() -> new IllegalStateException(
+                        "未配置名称中包含 " + number + " 的电子秤，请在电子秤连接中添加并命名"));
+    }
+
     public ScaleProfile active() {
+        return findActive().orElseThrow(() -> new IllegalStateException("尚未配置电子秤，请先扫描串口并添加"));
+    }
+
+    public Optional<ScaleProfile> findActive() {
         String activeId = config.get(ConfigKeys.SCALE_ACTIVE);
         List<ScaleProfile> profiles = list();
         return profiles.stream().filter(profile -> profile.id().equals(activeId)).findFirst()
-                .orElse(profiles.get(0));
+                .or(() -> profiles.stream().findFirst());
     }
 
     public void setActive(String id) {
@@ -57,8 +68,8 @@ public class ScaleRegistry {
     }
 
     public synchronized void saveAll(List<ScaleProfile> profiles, String activeId) {
-        if (profiles == null || profiles.isEmpty()) {
-            throw new IllegalArgumentException("至少需要保留一台电子秤");
+        if (profiles == null) {
+            throw new IllegalArgumentException("电子秤列表不能为空");
         }
         if (profiles.size() > 3) {
             throw new IllegalArgumentException("最多支持三台电子秤");
@@ -70,12 +81,18 @@ public class ScaleRegistry {
             }
         });
         ScaleProfile active = profiles.stream().filter(profile -> profile.id().equals(activeId))
-                .findFirst().orElseThrow(() -> new IllegalArgumentException("当前电子秤不存在: " + activeId));
+                .findFirst().orElse(null);
+        if (!profiles.isEmpty() && active == null) {
+            throw new IllegalArgumentException("当前电子秤不存在: " + activeId);
+        }
+        if (profiles.isEmpty() && activeId != null && !activeId.isBlank()) {
+            throw new IllegalArgumentException("空电子秤列表不能设置当前设备: " + activeId);
+        }
         try {
             config.saveAll(java.util.Map.of(
                     ConfigKeys.SCALE_PROFILES, MAPPER.writeValueAsString(List.copyOf(profiles)),
-                    ConfigKeys.SCALE_ACTIVE, active.id(),
-                    ConfigKeys.SCALE_PORT, active.port()));
+                    ConfigKeys.SCALE_ACTIVE, active == null ? "" : active.id(),
+                    ConfigKeys.SCALE_PORT, active == null ? "" : active.port()));
         } catch (Exception e) {
             if (e instanceof RuntimeException runtime) {
                 throw runtime;

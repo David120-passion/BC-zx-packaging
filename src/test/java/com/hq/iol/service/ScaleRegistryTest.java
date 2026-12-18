@@ -38,11 +38,13 @@ class ScaleRegistryTest {
     }
 
     @Test
-    void 旧单串口自动迁移为电子秤1() {
+    void 未扫描添加时电子秤列表为空() {
         ScaleRegistry registry = registry();
-        assertThat(registry.list()).hasSize(1);
-        assertThat(registry.list().get(0).name()).isEqualTo("电子秤 1");
-        assertThat(registry.active().port()).isEqualTo("COM3");
+        assertThat(registry.list()).isEmpty();
+        assertThat(registry.findActive()).isEmpty();
+        assertThatThrownBy(registry::active)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("先扫描串口并添加");
     }
 
     @Test
@@ -60,8 +62,11 @@ class ScaleRegistryTest {
     }
 
     @Test
-    void 空列表第四台和无效活动设备被拒绝() {
+    void 空列表可保存但第四台和无效活动设备被拒绝() {
         ScaleRegistry registry = registry();
+        registry.saveAll(List.of(), "");
+        assertThat(registry.list()).isEmpty();
+        assertThat(registry.findActive()).isEmpty();
         assertThatThrownBy(() -> registry.saveAll(List.of(), "a"))
                 .isInstanceOf(IllegalArgumentException.class);
         List<ScaleProfile> four = List.of(

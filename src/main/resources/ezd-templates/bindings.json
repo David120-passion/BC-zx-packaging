@@ -1,0 +1,276 @@
+{
+  "GT-LS-011-0005_植入器彩盒外标签打印模版_4.0_正面" : {
+    "elements" : [ {
+      "type" : "text",
+      "content" : "",
+      "variableKey" : "serialNo",
+      "id" : "text_5",
+      "contentMode" : "variable"
+    }, {
+      "dateFormat" : "yy-MM-dd",
+      "type" : "text",
+      "content" : "",
+      "variableKey" : "expiryDate",
+      "id" : "text_9",
+      "contentMode" : "variable"
+    }, {
+      "type" : "datamatrix",
+      "content" : "(01){{diNo}}(11){{productionDate}}(17){{expiryDate}}(10){{serialNo}}",
+      "variableKey" : "",
+      "gs1" : true,
+      "ezdRotationDegrees" : 90,
+      "id" : "barcode_11",
+      "contentMode" : "variable"
+    }, {
+      "type" : "text",
+      "content" : "",
+      "variableKey" : "diNo",
+      "id" : "human_11_01_value",
+      "contentMode" : "variable"
+    }, {
+      "dateFormat" : "yyMMdd",
+      "type" : "text",
+      "content" : "",
+      "variableKey" : "productionDate",
+      "id" : "human_11_11_value",
+      "contentMode" : "variable"
+    }, {
+      "dateFormat" : "yyMMdd",
+      "type" : "text",
+      "content" : "",
+      "variableKey" : "expiryDate",
+      "id" : "human_11_17_value",
+      "contentMode" : "variable"
+    }, {
+      "type" : "text",
+      "content" : "",
+      "variableKey" : "serialNo",
+      "id" : "human_11_10_value",
+      "contentMode" : "variable"
+    }, {
+      "dateFormat" : "yy-MM-dd",
+      "type" : "text",
+      "content" : "",
+      "variableKey" : "productionDate",
+      "id" : "text_17",
+      "contentMode" : "variable"
+    } ]
+  },
+  "GT-LS-011-0005_植入器彩盒外标签打印模版_4.0_侧面" : {
+    "elements" : [ ]
+  },
+  "GT-LS-HPL-0003_球面人工晶状体PCA81外盒包装标签_9.0_侧面" : {
+    "elements" : [ {
+      "type" : "datamatrix",
+      "content" : "(01){{diNo}}(11){{productionDate}}(17){{expiryDate}}(21){{serialNo}}",
+      "variableKey" : "",
+      "gs1" : true,
+      "ezdRotationDegrees" : 90,
+      "id" : "barcode_1",
+      "contentMode" : "variable"
+    }, {
+      "type" : "text",
+      "content" : "",
+      "variableKey" : "power",
+      "id" : "power",
+      "contentMode" : "variable"
+    }, {
+      "type" : "text",
+      "content" : "",
+      "variableKey" : "serialNo",
+      "id" : "serial_text",
+      "contentMode" : "variable"
+    }, {
+      "type" : "text",
+      "content" : "",
+      "variableKey" : "productionDate",
+      "id" : "production_date",
+      "contentMode" : "variable"
+    }, {
+      "type" : "text",
+      "content" : "",
+      "variableKey" : "expiryDate",
+      "id" : "expiry_date",
+      "contentMode" : "variable"
+    }, {
+      "type" : "text",
+      "content" : "",
+      "variableKey" : "diNo",
+      "id" : "di_value",
+      "contentMode" : "variable"
+    }, {
+      "dateFormat" : "yyMMdd",
+      "type" : "text",
+      "content" : "",
+      "variableKey" : "productionDate",
+      "id" : "production_value",
+      "contentMode" : "variable"
+    }, {
+      "dateFormat" : "yyMMdd",
+      "type" : "text",
+      "content" : "",
+      "variableKey" : "expiryDate",
+      "id" : "expiry_value",
+      "contentMode" : "variable"
+    }, {
+      "type" : "text",
+      "content" : "",
+      "variableKey" : "serialNo",
+      "id" : "serial_value",
+      "contentMode" : "variable"
+    } ]
+  },
+  "GT-LS-HPL-0003_球面人工晶状体PCA81外盒包装标签_9.0_正面" : {
+    "elements" : [ {
+      "type" : "text",
+      "content" : "",
+      "variableKey" : "power",
+      "id" : "power_value",
+      "contentMode" : "variable"
+    } ]
+  },
+  "GT-LS-HPL-0012_非球面人工晶状体L-312外盒包装标签_5.0_侧面" : {
+    "elements" : [ {
+      "type" : "datamatrix",
+      "content" : "(01){{diNo}}(11){{productionDate}}(17){{expiryDate}}(21){{serialNo}}",
+      "variableKey" : "",
+      "gs1" : true,
+      "ezdRotationDegrees" : 90,
+      "id" : "barcode_1",
+      "contentMode" : "variable"
+    }, {
+      "type" : "text",
+      "content" : "",
+      "variableKey" : "diNo",
+      "id" : "human_1_01_value",
+      "contentMode" : "variable"
+    }, {
+      "dateFormat" : "yyMMdd",
+      "type" : "text",
+      "content" : "",
+      "variableKey" : "productionDate",
+      "id" : "human_1_11_value",
+      "contentMode" : "variable"
+    }, {
+      "dateFormat" : "yyMMdd",
+      "type" : "text",
+      "content" : "",
+      "variableKey" : "expiryDate",
+      "id" : "human_1_17_value",
+      "contentMode" : "variable"
+    }, {
+      "type" : "text",
+      "content" : "",
+      "variableKey" : "serialNo",
+      "id" : "human_1_21_value",
+      "contentMode" : "variable"
+    }, {
+      "type" : "text",
+      "content" : "",
+      "variableKey" : "power",
+      "id" : "text_7",
+      "contentMode" : "variable"
+    }, {
+      "type" : "text",
+      "content" : "",
+      "variableKey" : "serialNo",
+      "id" : "text_8",
+      "contentMode" : "variable"
+    }, {
+      "dateFormat" : "yyyy-MM-dd",
+      "type" : "text",
+      "content" : "",
+      "variableKey" : "productionDate",
+      "id" : "text_10",
+      "contentMode" : "variable"
+    }, {
+      "dateFormat" : "yyyy-MM-dd",
+      "type" : "text",
+      "content" : "",
+      "variableKey" : "expiryDate",
+      "id" : "text_12",
+      "contentMode" : "variable"
+    } ]
+  },
+  "GT-LS-HPL-0012_非球面人工晶状体L-312外盒包装标签_5.0_正面" : {
+    "elements" : [ {
+      "type" : "text",
+      "content" : "",
+      "variableKey" : "power",
+      "id" : "text_20",
+      "contentMode" : "variable"
+    } ]
+  },
+  "GT-LS-HPL-0016_非球面人工晶状体L-313外盒包装标签_5.0_侧面" : {
+    "elements" : [ {
+      "type" : "datamatrix",
+      "content" : "(01){{diNo}}(11){{productionDate}}(17){{expiryDate}}(21){{serialNo}}",
+      "variableKey" : "",
+      "gs1" : true,
+      "ezdRotationDegrees" : 90,
+      "id" : "barcode_1",
+      "contentMode" : "variable"
+    }, {
+      "type" : "text",
+      "content" : "",
+      "variableKey" : "diNo",
+      "id" : "human_1_01_value",
+      "contentMode" : "variable"
+    }, {
+      "dateFormat" : "yyMMdd",
+      "type" : "text",
+      "content" : "",
+      "variableKey" : "productionDate",
+      "id" : "human_1_11_value",
+      "contentMode" : "variable"
+    }, {
+      "dateFormat" : "yyMMdd",
+      "type" : "text",
+      "content" : "",
+      "variableKey" : "expiryDate",
+      "id" : "human_1_17_value",
+      "contentMode" : "variable"
+    }, {
+      "type" : "text",
+      "content" : "",
+      "variableKey" : "serialNo",
+      "id" : "human_1_21_value",
+      "contentMode" : "variable"
+    }, {
+      "type" : "text",
+      "content" : "",
+      "variableKey" : "power",
+      "id" : "text_7",
+      "contentMode" : "variable"
+    }, {
+      "type" : "text",
+      "content" : "",
+      "variableKey" : "serialNo",
+      "id" : "text_8",
+      "contentMode" : "variable"
+    }, {
+      "dateFormat" : "yyyy-MM-dd",
+      "type" : "text",
+      "content" : "",
+      "variableKey" : "productionDate",
+      "id" : "text_10",
+      "contentMode" : "variable"
+    }, {
+      "dateFormat" : "yyyy-MM-dd",
+      "type" : "text",
+      "content" : "",
+      "variableKey" : "expiryDate",
+      "id" : "text_12",
+      "contentMode" : "variable"
+    } ]
+  },
+  "GT-LS-HPL-0016_非球面人工晶状体L-313外盒包装标签_5.0_正面" : {
+    "elements" : [ {
+      "type" : "text",
+      "content" : "",
+      "variableKey" : "power",
+      "id" : "text_20",
+      "contentMode" : "variable"
+    } ]
+  }
+}

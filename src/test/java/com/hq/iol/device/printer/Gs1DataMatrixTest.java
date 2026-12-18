@@ -61,6 +61,8 @@ class Gs1DataMatrixTest {
     void 日期AI支持ISO日期和六位日期() {
         assertThat(Gs1DataMatrix.build("(11)2026-05-28(17)310528"))
                 .isEqualTo("~11126052817310528");
+        assertThat(Gs1DataMatrix.build("(12)2024-11-30"))
+                .isEqualTo("~112241130");
         assertThatThrownBy(() -> Gs1DataMatrix.build("(11)2026/05/28"))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("日期");
     }

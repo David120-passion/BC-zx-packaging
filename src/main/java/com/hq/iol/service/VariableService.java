@@ -1,7 +1,7 @@
 package com.hq.iol.service;
 
+import com.hq.iol.label.PrintTemplateVariables;
 import com.hq.iol.label.TemplateVariable;
-import com.hq.iol.label.VariableRepository;
 import org.springframework.stereotype.Service;
 
 import java.util.Collections;
@@ -18,31 +18,10 @@ public class VariableService {
 
     private static final Pattern VALID_KEY = Pattern.compile("[A-Za-z_][A-Za-z0-9_]{0,63}");
 
-    private final VariableRepository repository;
     private final ConcurrentMap<String, String> values = new ConcurrentHashMap<>();
 
-    public VariableService(VariableRepository repository) {
-        this.repository = repository;
-    }
-
     public List<TemplateVariable> list() {
-        return repository.findAll();
-    }
-
-    public TemplateVariable create(String key, String remark) {
-        TemplateVariable variable = new TemplateVariable(normalizeKey(key), normalizeRemark(remark));
-        repository.insert(variable);
-        return variable;
-    }
-
-    public void updateRemark(String key, String remark) {
-        repository.updateRemark(normalizeKey(key), normalizeRemark(remark));
-    }
-
-    public void delete(String key) {
-        String normalized = normalizeKey(key);
-        repository.delete(normalized);
-        values.remove(normalized);
+        return PrintTemplateVariables.all();
     }
 
     public void setValue(String key, String value) {
@@ -79,9 +58,5 @@ public class VariableService {
                     "变量名须以字母或下划线开头，仅含字母、数字、下划线，最多 64 个字符");
         }
         return normalized;
-    }
-
-    private static String normalizeRemark(String remark) {
-        return remark == null ? "" : remark.trim();
     }
 }

@@ -14,6 +14,7 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -96,6 +97,36 @@ class PrintServiceTemplateTest {
         String tspl = fixture.service().previewTspl(design, Map.of());
         assertThat(tspl).contains("BITMAP 0,0,89,472,0,");
         assertThat(tspl).endsWith("PRINT 1,1\r\n");
+    }
+
+    @Test
+    void 包装标签内容未变时复用渲染且模板或变量变化时重新渲染() {
+        Fixture fixture = newFixture();
+        String design = """
+                {"dpi":203,"widthMm":25,"heightMm":15,
+                 "elements":[{"type":"qrcode","x":2,"y":2,"sizeMm":5,
+                              "contentMode":"variable","variableKey":"serialNo"}]}
+                """;
+        fixture.repo().insert("包装", design, false);
+        Map<String, String> vars = new HashMap<>(Map.of("serialNo", "001"));
+        String first = fixture.service().preparePackagingTspl("包装", vars);
+        assertThat(fixture.service().preparePackagingTspl("包装", Map.copyOf(vars))).isSameAs(first);
+        vars.put("serialNo", "002");
+        String changed = fixture.service().preparePackagingTspl("包装", vars);
+        assertThat(changed).contains("002").isNotEqualTo(first);
+        fixture.repo().update("包装", design.replace("\"widthMm\":25", "\"widthMm\":30"));
+        assertThat(fixture.service().preparePackagingTspl("包装", vars)).startsWith("SIZE 30 mm");
+    }
+
+    @Test
+    void 包装标签的实时日期每次渲染() {
+        Fixture fixture = newFixture();
+        fixture.repo().insert("实时", """
+                {"dpi":203,"widthMm":25,"heightMm":15,
+                 "elements":[{"type":"datetime","x":2,"y":2,"format":"yyyy"}]}
+                """, false);
+        String first = fixture.service().preparePackagingTspl("实时", Map.of());
+        assertThat(fixture.service().preparePackagingTspl("实时", Map.of())).isNotSameAs(first);
     }
 
     @Test

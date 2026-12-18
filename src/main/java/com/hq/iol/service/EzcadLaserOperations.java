@@ -2,6 +2,7 @@ package com.hq.iol.service;
 
 import com.hq.iol.device.laser.EzcadLaserDriver;
 import com.hq.iol.device.laser.LaserDesign;
+import com.hq.iol.device.laser.LaserEntity;
 import com.hq.iol.device.laser.LaserException;
 import com.hq.iol.ui.UiLogService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 
 @Component
 @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
@@ -51,6 +53,60 @@ public class EzcadLaserOperations implements LaserOperations {
     public void buildDesign(LaserDesign design) throws Exception {
         try {
             driver.buildDesign(design);
+        } catch (LaserException e) {
+            throw translate(e);
+        }
+    }
+
+    @Override
+    public List<LaserEntity> loadEzd(Path file) throws Exception {
+        try {
+            return driver.loadTemplate(file);
+        } catch (LaserException e) {
+            throw translate(e);
+        }
+    }
+
+    @Override
+    public void updateEzdText(String name, String text) throws Exception {
+        try {
+            driver.updateText(name, text);
+        } catch (LaserException e) {
+            throw new IOException(name + ": " + translate(e).getMessage(), e);
+        }
+    }
+
+    @Override
+    public List<LaserEntity> readEzdEntities() throws Exception {
+        try {
+            return driver.readEntities();
+        } catch (LaserException e) {
+            throw translate(e);
+        }
+    }
+
+    @Override
+    public void replaceEzdGs1(String name, String text, double rotationDegrees) throws Exception {
+        try {
+            driver.replaceEzdGs1(name, text, rotationDegrees);
+        } catch (LaserException e) {
+            throw new IOException("GS1 二维码 " + name + " 填充失败: " + e.getMessage(), e);
+        }
+    }
+
+    @Override
+    public void initializeForPreview(Path sdkDirectory) throws Exception {
+        try {
+            driver.initializeForPreview(sdkDirectory);
+        } catch (LaserException e) {
+            throw translate(e);
+        }
+    }
+
+    @Override
+    public byte[] previewPng() throws Exception {
+        try {
+            return driver.previewPng();
         } catch (LaserException e) {
             throw translate(e);
         }

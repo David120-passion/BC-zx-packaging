@@ -10,21 +10,32 @@ import com.hq.iol.label.LabelTemplate;
 import com.hq.iol.label.TemplateRepository;
 import com.hq.iol.label.VariableSupport;
 import io.vertx.core.Vertx;
+import jakarta.annotation.PreDestroy;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
+import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 /** 打印业务编排：模板渲染 + 下发（打印前状态检查在驱动层）。 */
 @Service
 public class PrintService {
+    private static final Logger log = LoggerFactory.getLogger(PrintService.class);
 
     private final ConfigService config;
     private final TemplateRepository templates;
     private final Vertx vertx;
     private final PrinterRegistry printers;
+    private PrinterProfile packagingPrinter;
+    private TscPrinterDriver packagingDriver;
+    private RenderedLabel renderedLabel;
 
     public PrintService(ConfigService config, TemplateRepository templates, Vertx vertx,
                         PrinterRegistry printers) {
@@ -60,6 +71,7 @@ public class PrintService {
     /** 直接打印当前画布设计，发送前仍由驱动检查真实打印机状态。 */
     public synchronized void printDesign(String designJson, Map<String, String> vars)
             throws IOException, TscPrinterDriver.PrinterNotReadyException {
+        closePackagingDriver();
         newDriver().print(previewTspl(designJson, vars));
     }
 
@@ -71,7 +83,60 @@ public class PrintService {
     /** 按模板打印（synchronized 串行化，防同 SN 双标签）。 */
     public synchronized void print(String templateName, Map<String, String> vars)
             throws IOException, TscPrinterDriver.PrinterNotReadyException {
+        closePackagingDriver();
         newDriver().print(buildTspl(templateName, vars));
+    }
+
+    public synchronized void printForPackaging(int recipe, Map<String, String> vars)
+            throws IOException, TscPrinterDriver.PrinterNotReadyException {
+        printForPackaging(recipe, vars, LocalDateTime.now());
+    }
+
+    public synchronized void printForPackaging(int recipe, Map<String, String> vars, LocalDateTime dateTime)
+            throws IOException, TscPrinterDriver.PrinterNotReadyException {
+        long started = System.nanoTime();
+        RenderedLabel previous = renderedLabel;
+        String tspl = preparePackagingTspl(templates.findPrintTemplate(recipe), vars, dateTime);
+        log.info("PLC 标签指令准备耗时={} ms，复用上位机渲染结果={}",
+                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started),
+                previous != null && previous == renderedLabel);
+        PrinterProfile active = printers.active();
+        if (!active.equals(packagingPrinter)) {
+            closePackagingDriver();
+            packagingDriver = new TscPrinterDriver(vertx, active.host(), active.port(), 2000);
+            packagingPrinter = active;
+        }
+        packagingDriver.printAndWait(tspl);
+    }
+
+    String preparePackagingTspl(String templateName, Map<String, String> vars) {
+        return preparePackagingTspl(templates.findByName(templateName), vars, LocalDateTime.now());
+    }
+
+    private String preparePackagingTspl(LabelTemplate template, Map<String, String> vars, LocalDateTime dateTime) {
+        String design = template.designJson();
+        int defaultDpi = config.getInt(ConfigKeys.PRINTER_DPI);
+        if (renderedLabel != null && renderedLabel.design().equals(design)
+                && renderedLabel.defaultDpi() == defaultDpi && Objects.equals(renderedLabel.variables(), vars)) {
+            return renderedLabel.tspl();
+        }
+        int dpi = LabelRenderer.templateDpi(design, defaultDpi);
+        String tspl = LabelRenderer.renderTspl(design, vars, dpi, dateTime);
+        renderedLabel = LabelRenderer.canReuseRenderedTspl(design)
+                ? new RenderedLabel(design, defaultDpi, vars == null ? null : new HashMap<>(vars), tspl) : null;
+        return tspl;
+    }
+
+    private record RenderedLabel(String design, int defaultDpi, Map<String, String> variables, String tspl) {
+    }
+
+    @PreDestroy
+    synchronized void closePackagingDriver() {
+        if (packagingDriver != null) {
+            packagingDriver.close();
+            packagingDriver = null;
+            packagingPrinter = null;
+        }
     }
 
     private TscPrinterDriver newDriver() {

@@ -189,7 +189,7 @@ public class ScaleManagerPanel {
 
     private void deleteScale() {
         ScaleProfile selected = list.getSelectionModel().getSelectedItem();
-        if (selected == null || profiles.size() <= 1) {
+        if (selected == null) {
             return;
         }
         Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
@@ -200,7 +200,7 @@ public class ScaleManagerPanel {
         }
         List<ScaleProfile> updated = new ArrayList<>(profiles);
         updated.removeIf(profile -> profile.id().equals(selected.id()));
-        String activeId = selected.id().equals(registry.active().id())
+        String activeId = updated.isEmpty() ? "" : selected.id().equals(registry.active().id())
                 ? updated.get(0).id() : registry.active().id();
         registry.saveAll(updated, activeId);
         reload();
@@ -223,7 +223,7 @@ public class ScaleManagerPanel {
     private void updateButtons() {
         ScaleProfile selected = list.getSelectionModel().getSelectedItem();
         renameButton.setDisable(selected == null);
-        deleteButton.setDisable(selected == null || profiles.size() <= 1);
+        deleteButton.setDisable(selected == null);
         activeButton.setDisable(selected == null || selected.id().equals(registry.active().id()));
     }
 

@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Iterator;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -100,6 +101,35 @@ class KxqyScaleDriverTest {
         order.verify(port).readBytes(any(byte[].class), eq(stale.length()));
         order.verify(port).writeBytes("001P".getBytes(StandardCharsets.US_ASCII), 4);
         order.verify(port).closePort();
+    }
+
+    @Test
+    void 去皮回读超时后使用重量行且不重复发送去皮命令() throws Exception {
+        SerialPort port = portReturning();
+        byte[] weights = "WT:0.00g\r\nWT:0.00g\r\n".getBytes(StandardCharsets.US_ASCII);
+        byte[] query = "001P".getBytes(StandardCharsets.US_ASCII);
+        AtomicInteger queries = new AtomicInteger();
+        when(port.writeBytes(eq(query), eq(query.length))).thenAnswer(invocation -> {
+            queries.incrementAndGet();
+            return query.length;
+        });
+        when(port.readBytes(any(byte[].class), anyInt())).thenAnswer(invocation -> {
+            if (queries.get() < 2) {
+                Thread.sleep(5);
+                return 0;
+            }
+            System.arraycopy(weights, 0, invocation.getArgument(0), 0, weights.length);
+            return weights.length;
+        });
+
+        try (KxqyScaleDriver driver = KxqyScaleDriver.fromPort(port, 1)) {
+            driver.tare();
+            ScaleReading reading = driver.readAfterAdjustmentWithWeightFallback(Duration.ofMillis(200));
+            assertThat(reading.value()).isZero();
+            assertThat(reading.isStable()).isTrue();
+        }
+        verify(port).writeBytes("001T".getBytes(StandardCharsets.US_ASCII), 4);
+        verify(port, times(2)).writeBytes(query, query.length);
     }
 
     @Test

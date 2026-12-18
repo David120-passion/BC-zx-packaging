@@ -65,15 +65,14 @@ class GenericLabelRendererTest {
     }
 
     @Test
-    void GS1旋转明确拒绝而不降级码流() {
+    void GS1旋转使用位图渲染管线() {
         ObjectNode design = design();
         var dataMatrix = DesignElements.create("datamatrix", 1);
         dataMatrix.put("gs1", true);
         dataMatrix.put("rotation", 90);
         ((ArrayNode) design.path("elements")).add(dataMatrix);
-        assertThatThrownBy(() -> LabelRenderer.renderTspl(design.toString(), Map.of(), 600))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("仅支持 0 度");
+        String tspl = LabelRenderer.renderTspl(design.toString(), Map.of(), 600);
+        assertThat(tspl).contains("BITMAP ").doesNotContain("DMATRIX ");
     }
 
     @Test

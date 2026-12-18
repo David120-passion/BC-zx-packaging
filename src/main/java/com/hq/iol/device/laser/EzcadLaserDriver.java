@@ -7,7 +7,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -71,6 +73,14 @@ public final class EzcadLaserDriver implements AutoCloseable {
      * @throws LaserException 桥接缺失、进程启动失败、路径非法或 SDK 返回错误
      */
     public synchronized void initialize(Path sdkPath, boolean testMode) throws LaserException {
+        initialize(sdkPath, testMode, initTimeout);
+    }
+
+    public synchronized void initializeForPreview(Path sdkPath) throws LaserException {
+        initialize(sdkPath, true, Duration.ofSeconds(60));
+    }
+
+    private void initialize(Path sdkPath, boolean testMode, Duration timeout) throws LaserException {
         if (client != null) {
             throw new LaserException("ALREADY_INITIALIZED", "已初始化；请先 close()");
         }
@@ -95,8 +105,8 @@ public final class EzcadLaserDriver implements AutoCloseable {
             ObjectNode params = LaserBridgeJson.params();
             params.put("sdkPath", sdkPath.toAbsolutePath().toString());
             params.put("testMode", testMode);
-            params.put("initTimeoutMs", (int) initTimeout.toMillis());
-            c.request("init", params, initTimeout.plusSeconds(5));
+            params.put("initTimeoutMs", (int) timeout.toMillis());
+            c.request("init", params, timeout.plusSeconds(5));
         } catch (LaserException e) {
             c.close();
             throw e;
@@ -116,6 +126,19 @@ public final class EzcadLaserDriver implements AutoCloseable {
         return marking.get();
     }
 
+    public byte[] previewPng() throws LaserException {
+        JsonNode result = requireClient().request("preview", null, commandTimeout);
+        String png = result.path("png").asText();
+        if (png.isEmpty()) {
+            throw new LaserException("BAD_RESPONSE", "SDK 没有返回预览图");
+        }
+        try {
+            return Base64.getDecoder().decode(png);
+        } catch (IllegalArgumentException e) {
+            throw new LaserException("BAD_RESPONSE", "SDK 预览图数据无效", e);
+        }
+    }
+
     /** 按内存中的设计动态创建全部打标对象，不读取或写入 .ezd 文件。 */
     public void buildDesign(LaserDesign design) throws LaserException {
         if (design == null) {
@@ -129,6 +152,14 @@ public final class EzcadLaserDriver implements AutoCloseable {
             throw new LaserException("DESIGN_MISMATCH", "SDK 创建对象数量与设计不一致: "
                     + created + "/" + design.objects().size());
         }
+        for (JsonNode bound : result.path("bounds")) {
+            initDiagnostics.accept(String.format(Locale.ROOT,
+                    "SDK对象边界 %s: X=%.3f..%.3f, Y=%.3f..%.3f, 宽=%.3f, 高=%.3f mm",
+                    bound.path("name").asText(), bound.path("minX").asDouble(), bound.path("maxX").asDouble(),
+                    bound.path("minY").asDouble(), bound.path("maxY").asDouble(),
+                    bound.path("maxX").asDouble() - bound.path("minX").asDouble(),
+                    bound.path("maxY").asDouble() - bound.path("minY").asDouble()));
+        }
         List<LaserEntity> createdEntities = new ArrayList<>();
         int index = 0;
         for (LaserObject object : design.objects()) {
@@ -139,7 +170,7 @@ public final class EzcadLaserDriver implements AutoCloseable {
     }
 
     /**
-     * 加载 .ezd 模板（只读，不会写回模板文件），并返回模板中的文本对象列表。
+     * 加载 .ezd 模板（只读，不会写回模板文件），并返回模板中的对象名称和可读取的文本。
      *
      * @throws LaserException 未初始化、模板路径非法或 SDK 返回错误
      */
@@ -156,9 +187,25 @@ public final class EzcadLaserDriver implements AutoCloseable {
         return list;
     }
 
-    /** 当前已加载模板中的文本对象（未加载模板时为空列表）。 */
+    /** 当前已加载模板中的对象（未加载模板时为空列表）。 */
     public List<LaserEntity> textEntities() {
         return entities;
+    }
+
+    public List<LaserEntity> readEntities() throws LaserException {
+        JsonNode result = requireClient().request("entities", LaserBridgeJson.params(), commandTimeout);
+        entities = List.copyOf(LaserBridgeJson.entities(result));
+        return entities;
+    }
+
+    public void replaceEzdGs1(String name, String content, double rotationDegrees) throws LaserException {
+        var matrix = LaserGs1DataMatrix.vectorize(content);
+        ObjectNode params = LaserBridgeJson.params();
+        params.put("name", name);
+        params.put("rotationDegrees", rotationDegrees);
+        params.put("matrixSize", matrix.size());
+        params.set("matrixRuns", LaserBridgeJson.MAPPER.valueToTree(matrix.runs()));
+        requireClient().request("replaceGs1", params, commandTimeout);
     }
 
     /**
@@ -223,7 +270,7 @@ public final class EzcadLaserDriver implements AutoCloseable {
             }
             int code = data.path("code").asInt(-1);
             if (code != 0) {
-                String message = data.path("message").asText("mark failed");
+                String message = data.path("message").asText(data.path("error").asText("mark failed"));
                 throw new LaserException("SDK_ERROR", "打标失败 (code=" + code + "): " + message, code);
             }
         } finally {

@@ -35,6 +35,9 @@ class ConfigServiceTest {
         ConfigService cs = newService();
         assertThat(cs.get(ConfigKeys.PRINTER_HOST)).isEqualTo("192.168.1.100");
         assertThat(cs.getInt(ConfigKeys.PRINTER_PORT)).isEqualTo(9100);
+        assertThat(cs.get(ConfigKeys.LASER_REMOTE_URL)).isEqualTo("http://192.168.100.120:8023");
+        assertThat(cs.getInt(ConfigKeys.VISION_NG_TIMEOUT_SECONDS)).isEqualTo(86400);
+        assertThat(cs.get(ConfigKeys.PLC_HOST)).isEqualTo("192.168.100.100");
     }
 
     @Test

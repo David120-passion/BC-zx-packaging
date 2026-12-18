@@ -1,6 +1,9 @@
 package com.hq.iol;
 
+import com.hq.iol.config.WindowsStartup;
+import com.hq.iol.service.packaging.PackagingWorkflowService;
 import com.hq.iol.ui.SplashScreen;
+import com.hq.iol.ui.UiLogService;
 import javafx.application.Platform;
 import javafx.scene.image.Image;
 import javafx.stage.Stage;
@@ -17,6 +20,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 /**
  * MainApp 启动失败路径的行为回归：
@@ -65,7 +69,10 @@ class MainAppStartupFailureTest {
             @Override
             ConfigurableApplicationContext runSpring() {
                 // 替换真实 Spring 引导，避免测试启动完整容器
-                return null;
+                ConfigurableApplicationContext context = mock(ConfigurableApplicationContext.class);
+                when(context.getBean(PackagingWorkflowService.class)).thenReturn(mock(PackagingWorkflowService.class));
+                when(context.getBean(UiLogService.class)).thenReturn(mock(UiLogService.class));
+                return context;
             }
 
             @Override
@@ -91,10 +98,35 @@ class MainAppStartupFailureTest {
         assertEquals("show-boom", app.errorMessage.get());
     }
 
+    @Test
+    void startupShortcutsSelectTheirOwnClient() {
+        assertTrue(WindowsStartup.launchMode(List.of()).isEmpty());
+        assertEquals("HOST", WindowsStartup.launchMode(List.of(WindowsStartup.LAUNCH_ARGUMENT)).orElseThrow());
+        assertEquals("LASER_CLIENT", WindowsStartup.launchMode(List.of(WindowsStartup.LASER_ARGUMENT)).orElseThrow());
+    }
+
+    @Test
+    void hostStartupStartsPlcPollingWithoutVisionTcp() {
+        ConfigurableApplicationContext context = mock(ConfigurableApplicationContext.class);
+        PackagingWorkflowService workflow = mock(PackagingWorkflowService.class);
+        when(context.getBean(PackagingWorkflowService.class)).thenReturn(workflow);
+        when(context.getBean(UiLogService.class)).thenReturn(mock(UiLogService.class));
+
+        MainApp.startHostWorkflow(context);
+
+        verify(workflow).start();
+        verifyNoMoreInteractions(workflow);
+    }
+
     /** 记录错误提示调用，避免真实 Alert 阻塞测试。 */
     private abstract static class RecordingMainApp extends MainApp {
         final CountDownLatch errorReported = new CountDownLatch(1);
         final AtomicReference<String> errorMessage = new AtomicReference<>();
+
+        @Override
+        String chooseMode() {
+            return "HOST";
+        }
 
         @Override
         void showFatalError(String message) {

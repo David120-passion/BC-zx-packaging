@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 public final class KxqyScaleDriver implements AutoCloseable {
@@ -123,6 +124,17 @@ public final class KxqyScaleDriver implements AutoCloseable {
             }
         }
         return readStableReading(timeout);
+    }
+
+    public ScaleReading readAfterAdjustmentWithWeightFallback(Duration timeout)
+            throws IOException, ScaleProtocolException, ScaleTimeoutException {
+        try {
+            return readAfterAdjustment(timeout);
+        } catch (ScaleTimeoutException e) {
+            ContinuousScaleReader reader = ContinuousScaleReader.fromPort(port, address);
+            BigDecimal weight = reader.readStableWeight(timeout);
+            return new ScaleReading("STEADY", "", weight, "g", Map.of());
+        }
     }
 
     public void tare() throws IOException {

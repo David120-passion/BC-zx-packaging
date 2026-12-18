@@ -2,6 +2,7 @@ package com.hq.iol.ui;
 
 import com.hq.iol.config.ConfigKeys;
 import com.hq.iol.config.ConfigService;
+import com.hq.iol.service.PlcService;
 import com.hq.iol.service.PrinterRegistry;
 import com.hq.iol.service.ScaleRegistry;
 import javafx.application.Platform;
@@ -34,17 +35,19 @@ public class ConfigPanel {
     private final UiLogService uiLog;
     private final PrinterRegistry printers;
     private final ScaleRegistry scales;
+    private final PlcService plcService;
     private final Map<String, TextField> fields = new LinkedHashMap<>();
     private final Map<String, Label> errors = new LinkedHashMap<>();
     private final ResultBanner banner = new ResultBanner();
     private final BooleanProperty busy = new SimpleBooleanProperty(false);
 
     public ConfigPanel(ConfigService configService, UiLogService uiLog,
-                       PrinterRegistry printers, ScaleRegistry scales) {
+                       PrinterRegistry printers, ScaleRegistry scales, PlcService plcService) {
         this.configService = configService;
         this.uiLog = uiLog;
         this.printers = printers;
         this.scales = scales;
+        this.plcService = plcService;
     }
 
     public Parent build() {
@@ -53,6 +56,8 @@ public class ConfigPanel {
         VBox scale = section("称重参数", "KXQY · ASCII · 秤上 COM 可设为 SOFT 或 CON");
         int row = 0;
         addField(scale, row, "稳定重量读取超时", ConfigKeys.SCALE_READ_TIMEOUT_MS, "ms");
+        VBox vision = section("视觉结果", "刷新成功后等待 PLC 返回 1–9 或 100 的最长时间");
+        addField(vision, 0, "NG 超时时间", ConfigKeys.VISION_NG_TIMEOUT_SECONDS, "秒");
 
         Button saveButton = new Button("保存配置");
         saveButton.getStyleClass().add("btn-primary");
@@ -67,7 +72,8 @@ public class ConfigPanel {
         actionCard.getStyleClass().add("toolbar-card");
 
         Parent laser = new LaserSettingsPanel(configService, uiLog).build();
-        VBox content = new VBox(14, printer, scaleDevices, scale, laser, actionCard);
+        Parent plc = new PlcSettingsPanel(configService, plcService, uiLog).build();
+        VBox content = new VBox(14, printer, scaleDevices, scale, vision, laser, plc, actionCard);
         ScrollPane scroll = new ScrollPane(content);
         scroll.setFitToWidth(true);
         scroll.getStyleClass().add("config-scroll");

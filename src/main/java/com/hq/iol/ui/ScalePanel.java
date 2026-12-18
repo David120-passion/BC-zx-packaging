@@ -71,6 +71,7 @@ public class ScalePanel {
         scaleBox.setCellFactory(lv -> scaleCell());
         scaleBox.setButtonCell(scaleCell());
         scaleBox.setMaxWidth(Double.MAX_VALUE);
+        scaleBox.setPromptText("请先在系统配置中扫描并添加电子秤");
         scaleBox.disableProperty().bind(busy);
         refreshScales();
         scaleBox.valueProperty().addListener((obs, oldValue, profile) -> {
@@ -86,21 +87,21 @@ public class ScalePanel {
         Button readButton = new Button("读取稳定重量");
         readButton.getStyleClass().add("btn-primary");
         readButton.setMaxWidth(Double.MAX_VALUE);
-        readButton.disableProperty().bind(busy);
+        readButton.disableProperty().bind(busy.or(scaleBox.valueProperty().isNull()));
         readButton.setOnAction(e -> readWeight());
 
         Button currentButton = new Button("读取当前数据");
         currentButton.setMaxWidth(Double.MAX_VALUE);
-        currentButton.disableProperty().bind(busy);
+        currentButton.disableProperty().bind(busy.or(scaleBox.valueProperty().isNull()));
         currentButton.setOnAction(e -> readCurrent());
 
         Button tareButton = new Button("去皮");
         tareButton.setMaxWidth(Double.MAX_VALUE);
-        tareButton.disableProperty().bind(busy);
+        tareButton.disableProperty().bind(busy.or(scaleBox.valueProperty().isNull()));
         tareButton.setOnAction(e -> adjustWeight("去皮", scaleService::tare));
         Button zeroButton = new Button("置零");
         zeroButton.setMaxWidth(Double.MAX_VALUE);
-        zeroButton.disableProperty().bind(busy);
+        zeroButton.disableProperty().bind(busy.or(scaleBox.valueProperty().isNull()));
         zeroButton.setOnAction(e -> adjustWeight("置零", scaleService::zero));
         HBox adjustmentButtons = new HBox(8, tareButton, zeroButton);
         HBox.setHgrow(tareButton, Priority.ALWAYS);
@@ -132,9 +133,10 @@ public class ScalePanel {
 
     private void refreshScales() {
         scaleBox.getItems().setAll(scales.list());
-        ScaleProfile active = scales.active();
-        scaleBox.getItems().stream().filter(profile -> profile.id().equals(active.id()))
-                .findFirst().ifPresent(scaleBox::setValue);
+        scales.findActive().ifPresentOrElse(active -> scaleBox.getItems().stream()
+                        .filter(profile -> profile.id().equals(active.id()))
+                        .findFirst().ifPresent(scaleBox::setValue),
+                () -> scaleBox.setValue(null));
         refreshConfigSummary();
     }
 
@@ -151,11 +153,11 @@ public class ScalePanel {
     private final Label readingStatus = new Label("尚未读取");
 
     private void refreshConfigSummary() {
-        ScaleProfile active = scales.active();
-        configSummary.setText("当前设备：" + active.name()
-                + "\n串口：" + active.port() + " · " + active.baud() + " / 8N1"
-                + "\n设备地址：" + String.format("%03d", active.address())
-                + "\n稳定等待上限：" + configService.get(ConfigKeys.SCALE_READ_TIMEOUT_MS) + " ms");
+        scales.findActive().ifPresentOrElse(active -> configSummary.setText("当前设备：" + active.name()
+                        + "\n串口：" + active.port() + " · " + active.baud() + " / 8N1"
+                        + "\n设备地址：" + String.format("%03d", active.address())
+                        + "\n稳定等待上限：" + configService.get(ConfigKeys.SCALE_READ_TIMEOUT_MS) + " ms"),
+                () -> configSummary.setText("尚未配置电子秤，请在系统配置中扫描串口并添加"));
     }
 
     private void readWeight() {

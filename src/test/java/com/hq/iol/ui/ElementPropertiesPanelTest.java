@@ -13,6 +13,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -110,7 +111,7 @@ class ElementPropertiesPanelTest {
     }
 
     @Test
-    void 内容可切换固定值和变量且保留两种输入() throws Exception {
+    void 内容可切换固定值和变量并配置打印精度与格式() throws Exception {
         ObjectMapper mapper = new ObjectMapper();
         var design = mapper.createObjectNode();
         design.put("widthMm", 60);
@@ -124,12 +125,27 @@ class ElementPropertiesPanelTest {
             try {
                 ElementPropertiesPanel panel = new ElementPropertiesPanel(() -> { }, () -> { }, message -> { },
                         () -> java.util.List.of(new com.hq.iol.label.TemplateVariable("serialNo", "序列号"),
-                                new com.hq.iol.label.TemplateVariable("power", "光焦度")));
+                                new com.hq.iol.label.TemplateVariable("power", "光焦度"),
+                                new com.hq.iol.label.TemplateVariable("productionDate", "生产日期")));
                 Parent root = panel.build();
                 panel.setDesign(design);
-                panel.setElement(text);
                 new javafx.scene.Scene(root);
                 root.applyCss();
+                TextField width = input(root, "宽度 (mm)");
+                width.setText("50.013");
+                width.getOnAction().handle(new javafx.event.ActionEvent());
+                TextField height = input(root, "高度 (mm)");
+                height.setText("86.004");
+                height.getOnAction().handle(new javafx.event.ActionEvent());
+                assertEquals(50.013, design.path("widthMm").asDouble());
+                assertEquals(86.004, design.path("heightMm").asDouble());
+
+                panel.setElement(text);
+                root.applyCss();
+                TextField scale = input(root, "横向缩放（1 = 原宽）");
+                scale.setText("0.8");
+                scale.getOnAction().handle(new javafx.event.ActionEvent());
+                assertEquals(0.8, text.path("fontScale").asDouble());
                 TextField fixed = input(root, "固定值");
                 fixed.setText("PCA81");
                 fixed.getOnAction().handle(new javafx.event.ActionEvent());
@@ -154,6 +170,12 @@ class ElementPropertiesPanelTest {
                 mode.getSelectionModel().select("变量");
                 variable = choice(root, "变量");
                 org.junit.jupiter.api.Assertions.assertEquals("power", variable.getValue().key());
+                variable.getSelectionModel().selectNext();
+                javafx.scene.control.ComboBox<?> format = choice(root, "变量日期格式");
+                format.getSelectionModel().select(2);
+                assertEquals("yyMMdd", text.path("dateFormat").asText());
+                assertEquals("261207", com.hq.iol.label.VariableSupport.resolveContent(text,
+                        java.util.Map.of("productionDate", "2026-12-07")));
                 panel.setElement(null);
                 mode.getSelectionModel().select("固定值");
                 variable.getSelectionModel().selectFirst();
@@ -168,7 +190,7 @@ class ElementPropertiesPanelTest {
     }
 
     @Test
-    void GS1支持固定值与变量表达式且不再提供固定模板() throws Exception {
+    void GS1和普通二维码可编辑变量表达式并保留旧变量绑定() throws Exception {
         ObjectMapper mapper = new ObjectMapper();
         var design = mapper.createObjectNode();
         design.put("widthMm", 60);
@@ -231,6 +253,58 @@ class ElementPropertiesPanelTest {
                 org.junit.jupiter.api.Assertions.assertEquals("(01)123456(02)123456",
                         matrix.path("content").asText());
                 org.junit.jupiter.api.Assertions.assertFalse(matrix.has("gs1Mode"));
+
+                var qr = DesignElements.create("qrcode", 2);
+                qr.put("contentMode", "variable").put("variableKey", "diNo");
+                panel.setElement(qr);
+                root.applyCss();
+                mode = choice(root, "内容来源");
+                assertEquals("单个变量", mode.getValue());
+                javafx.scene.control.ComboBox<com.hq.iol.label.TemplateVariable> single = choice(root, "变量");
+                assertEquals("diNo", single.getValue().key());
+                mode.getSelectionModel().select("变量表达式");
+                root.applyCss();
+                expression = input(root, "变量表达式");
+                expression.setText("DI={{diNo}}&SN={{serialNo}}");
+                expression.getOnAction().handle(new javafx.event.ActionEvent());
+                assertEquals("expression", qr.path("contentMode").asText());
+                assertEquals("DI={{diNo}}&SN={{serialNo}}", qr.path("content").asText());
+            } catch (Throwable e) {
+                failure.set(e);
+            } finally {
+                done.countDown();
+            }
+        });
+        assertTrue(done.await(15, TimeUnit.SECONDS));
+        assertNull(failure.get(), failure.get() == null ? "" : failure.get().toString());
+    }
+
+    @Test
+    void 打印模板默认变量能显示现有组件绑定() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        var design = mapper.createObjectNode();
+        design.put("widthMm", 60);
+        design.put("heightMm", 40);
+        design.put("dpi", 600);
+        var text = DesignElements.create("text", 1);
+        text.put("contentMode", "variable");
+        text.put("variableKey", "diNo");
+        com.hq.iol.service.VariableService variables = new com.hq.iol.service.VariableService();
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        CountDownLatch done = new CountDownLatch(1);
+        Platform.runLater(() -> {
+            try {
+                ElementPropertiesPanel panel = new ElementPropertiesPanel(() -> { }, () -> { }, message -> { },
+                        variables::list);
+                Parent root = panel.build();
+                panel.setDesign(design);
+                panel.setElement(text);
+                new javafx.scene.Scene(root);
+                root.applyCss();
+
+                javafx.scene.control.ComboBox<com.hq.iol.label.TemplateVariable> variable = choice(root, "变量");
+                assertEquals(5, variable.getItems().size());
+                assertEquals("diNo", variable.getValue().key());
             } catch (Throwable e) {
                 failure.set(e);
             } finally {

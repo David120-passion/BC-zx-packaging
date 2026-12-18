@@ -21,7 +21,7 @@ public record LaserObject(Kind kind, String name, String text, double x, double 
         if (kind == null) {
             throw new IllegalArgumentException("打标对象类型不能为空: " + name);
         }
-        if (!Double.isFinite(x) || !Double.isFinite(y) || x < 0 || y < 0
+        if (!Double.isFinite(x) || !Double.isFinite(y)
                 || !Double.isFinite(width) || !Double.isFinite(height)
                 || width <= 0 || height <= 0 || !Double.isFinite(rotation)) {
             throw new IllegalArgumentException("打标对象坐标或尺寸非法: " + name);

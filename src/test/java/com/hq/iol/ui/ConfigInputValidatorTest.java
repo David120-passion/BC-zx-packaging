@@ -16,6 +16,15 @@ class ConfigInputValidatorTest {
     }
 
     @Test
+    void validatesNgTimeoutRange() {
+        assertTrue(ConfigInputValidator.error(ConfigKeys.VISION_NG_TIMEOUT_SECONDS, "0").isPresent());
+        assertTrue(ConfigInputValidator.error(ConfigKeys.VISION_NG_TIMEOUT_SECONDS, "86401").isPresent());
+        assertTrue(ConfigInputValidator.error(ConfigKeys.VISION_NG_TIMEOUT_SECONDS, "abc").isPresent());
+        assertTrue(ConfigInputValidator.error(ConfigKeys.VISION_NG_TIMEOUT_SECONDS, "120").isEmpty());
+        assertTrue(ConfigInputValidator.error(ConfigKeys.VISION_NG_TIMEOUT_SECONDS, "86400").isEmpty());
+    }
+
+    @Test
     void validatesPositiveDpiAndTimeout() {
         assertTrue(ConfigInputValidator.error(ConfigKeys.PRINTER_DPI, "-1").isPresent());
         assertTrue(ConfigInputValidator.error(ConfigKeys.PRINTER_DPI, "600").isEmpty());

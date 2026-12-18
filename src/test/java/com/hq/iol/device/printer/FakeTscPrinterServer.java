@@ -6,6 +6,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 
 /** 虚拟 TSC 打印机：9100 行为仿真，应答状态字节并记录收到的打印数据。 */
 final class FakeTscPrinterServer implements AutoCloseable {
@@ -15,6 +16,10 @@ final class FakeTscPrinterServer implements AutoCloseable {
     private final ByteArrayOutputStream received = new ByteArrayOutputStream();
     private volatile int statusToReturn = 0x00;
     private volatile boolean respond = true;
+    private volatile int firstPrintStatus;
+    private volatile boolean sendMarker;
+    private volatile boolean dropPrintStatus;
+    private volatile int statusQueries;
 
     FakeTscPrinterServer() throws IOException {
         server = new ServerSocket(0);
@@ -35,6 +40,19 @@ final class FakeTscPrinterServer implements AutoCloseable {
         this.respond = respond;
     }
 
+    void setPrintFeedback(int firstStatus, boolean marker) {
+        firstPrintStatus = firstStatus;
+        sendMarker = marker;
+    }
+
+    int statusQueries() {
+        return statusQueries;
+    }
+
+    void dropPrintStatus() {
+        dropPrintStatus = true;
+    }
+
     byte[] received() {
         try {
             thread.join(5000);
@@ -52,17 +70,41 @@ final class FakeTscPrinterServer implements AutoCloseable {
         try (Socket s = server.accept()) {
             InputStream in = s.getInputStream();
             OutputStream out = s.getOutputStream();
+            StringBuilder command = new StringBuilder();
+            boolean firstQueryAfterPrint = false;
             int b;
             while ((b = in.read()) >= 0) {
-                if (b == 0x1B) { // ESC：按 3 字节读完 <ESC>!?，回应状态字节
+                if (b == 0x1B) {
                     in.read();
-                    in.read();
-                    if (respond) {
-                        out.write(statusToReturn);
+                    int query = in.read();
+                    // 仿真现场固件，只应答单字节状态查询。
+                    if (respond && query == '?' && !(dropPrintStatus && firstQueryAfterPrint)) {
+                        statusQueries++;
+                        out.write(firstQueryAfterPrint ? firstPrintStatus : statusToReturn);
+                        firstQueryAfterPrint = false;
                         out.flush();
                     }
                 } else {
                     received.write(b);
+                    command.append((char) b);
+                    if (b == '\n') {
+                        String line = command.toString().strip();
+                        command.setLength(0);
+                        if (line.equals("PRINT 1,1")) {
+                            firstQueryAfterPrint = true;
+                        } else if (line.startsWith("OUT \"{IOL-\";\"")) {
+                            out.write("{IOL-OTHER}\r\n".getBytes(StandardCharsets.US_ASCII));
+                            if (sendMarker) {
+                                String[] parts = line.split("\"");
+                                out.write(parts[1].getBytes(StandardCharsets.US_ASCII));
+                                out.flush();
+                                out.write(parts[3].getBytes(StandardCharsets.US_ASCII));
+                                out.write('\r');
+                                out.write('\n');
+                            }
+                            out.flush();
+                        }
+                    }
                 }
             }
         } catch (IOException ignored) {

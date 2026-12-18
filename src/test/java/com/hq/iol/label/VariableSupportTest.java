@@ -57,6 +57,31 @@ class VariableSupportTest {
     }
 
     @Test
+    void 日期变量可按模板格式显示() {
+        var variable = mapper.createObjectNode();
+        variable.put("contentMode", "variable");
+        variable.put("variableKey", "productionDate");
+        variable.put("dateFormat", "yy-MM-dd");
+
+        assertThat(VariableSupport.resolveContent(variable, Map.of("productionDate", "2024-08-14")))
+                .isEqualTo("24-08-14");
+    }
+
+    @Test
+    void 变量可保留固定前缀和单位后缀() {
+        var variable = mapper.createObjectNode();
+        variable.put("contentMode", "variable");
+        variable.put("variableKey", "totalDia");
+        variable.put("prefix", "总直径：");
+        variable.put("suffix", "mm");
+
+        assertThat(VariableSupport.resolveContent(variable, Map.of("totalDia", "12.0")))
+                .isEqualTo("总直径：12.0mm");
+        assertThat(VariableSupport.extract("{\"elements\":[" + variable + "]}"))
+                .containsExactly("totalDia");
+    }
+
+    @Test
     void GS1仅从启用的变量表达式提取变量() {
         String gs1 = "{\"elements\":[{\"type\":\"datamatrix\",\"gs1\":true,"
                 + "\"contentMode\":\"variable\",\"content\":\"(01){{diNo}}(21){{serialNo}}\"}]}";

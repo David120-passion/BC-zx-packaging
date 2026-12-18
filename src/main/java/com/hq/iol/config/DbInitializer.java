@@ -16,6 +16,17 @@ public class DbInitializer {
                 + "var_key TEXT PRIMARY KEY,"
                 + "remark TEXT NOT NULL DEFAULT '',"
                 + "updated_at TEXT NOT NULL)");
+        jdbc.execute("CREATE TABLE IF NOT EXISTS vision_exception ("
+                + "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                + "serial_no TEXT UNIQUE NOT NULL,"
+                + "refreshed_at TEXT NOT NULL,"
+                + "timed_out_at TEXT NOT NULL,"
+                + "timeout_seconds INTEGER NOT NULL)");
+        jdbc.execute("CREATE TABLE IF NOT EXISTS vision_pending ("
+                + "serial_no TEXT PRIMARY KEY,"
+                + "refreshed_at INTEGER NOT NULL,"
+                + "deadline_at INTEGER NOT NULL,"
+                + "timeout_seconds INTEGER NOT NULL)");
     }
 
     private static void createTemplateTable(JdbcTemplate jdbc, String table) {

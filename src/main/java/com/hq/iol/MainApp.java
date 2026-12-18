@@ -1,14 +1,19 @@
 package com.hq.iol;
 
 import com.hq.iol.config.AppInfo;
+import com.hq.iol.config.WindowsStartup;
+import com.hq.iol.service.packaging.PackagingWorkflowService;
 import com.hq.iol.ui.MainView;
 import com.hq.iol.ui.SplashScreen;
+import com.hq.iol.ui.UiLogService;
 import javafx.animation.FadeTransition;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
 import javafx.scene.image.Image;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
@@ -37,6 +42,7 @@ public class MainApp {
     private final StartupFailureHandler startupFailures = new StartupFailureHandler();
 
     private ConfigurableApplicationContext ctx;
+    private List<String> launchArguments = List.of();
 
     public static void main(String[] args) {
         Application.launch(FxApplication.class, args);
@@ -48,6 +54,12 @@ public class MainApp {
         try {
             loadBundledFonts();
             icons = loadIcons();
+            String mode = WindowsStartup.launchMode(launchArguments).orElseGet(this::chooseMode);
+            if (mode == null) {
+                Platform.exit();
+                return;
+            }
+            System.setProperty("app.mode", mode);
             splash = new SplashScreen(icons.get(icons.size() - 1));
             splash.show();
         } catch (Exception e) {
@@ -58,6 +70,22 @@ public class MainApp {
         startBoot(splash, icons, stage);
     }
 
+    String chooseMode() {
+        ButtonType laser = new ButtonType("激光打标机客户端", ButtonBar.ButtonData.OK_DONE);
+        ButtonType host = new ButtonType("上位机客户端", ButtonBar.ButtonData.OTHER);
+        ButtonType cancel = ButtonType.CANCEL;
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
+        alert.setTitle("选择运行模式");
+        alert.setHeaderText("请选择此计算机的用途");
+        alert.setContentText("激光打标机客户端支持本地打标和 HTTP 远程调用；上位机客户端通过 HTTP 调用激光打标机。 ");
+        alert.getButtonTypes().setAll(laser, host, cancel);
+        return alert.showAndWait().map(button -> {
+            if (button == laser) return "LASER_CLIENT";
+            if (button == host) return "HOST";
+            return null;
+        }).orElse(null);
+    }
+
     /** 后台 daemon 线程引导 Spring，完成后淡出启动画面并挂载主界面。 */
     void startBoot(SplashScreen splash, List<Image> icons, Stage stage) {
         Thread boot = new Thread(() -> {
@@ -66,6 +94,10 @@ public class MainApp {
                 Files.createDirectories(Path.of("data"));
                 splash.updateStatus("正在启动服务容器…");
                 ctx = runSpring();
+                if ("HOST".equals(System.getProperty("app.mode"))) {
+                    splash.updateStatus("正在启动自动包装流程…");
+                    startHostWorkflow(ctx);
+                }
                 Platform.runLater(() -> {
                     try {
                         splash.updateStatus("正在加载主界面…");
@@ -88,6 +120,17 @@ public class MainApp {
         }, "spring-boot");
         boot.setDaemon(true);
         boot.start();
+    }
+
+    static void startHostWorkflow(ConfigurableApplicationContext context) {
+        PackagingWorkflowService workflow = context.getBean(PackagingWorkflowService.class);
+        UiLogService uiLog = context.getBean(UiLogService.class);
+        try {
+            workflow.start();
+            uiLog.info("自动包装流程已启动");
+        } catch (RuntimeException e) {
+            uiLog.error("自动包装启动失败，可在自动包装页重试：" + e.getMessage());
+        }
     }
 
     /** 引导 Spring 容器。包级可见，供启动失败路径的回归测试替换。 */
@@ -181,6 +224,7 @@ public class MainApp {
 
         @Override
         public void start(Stage stage) {
+            app.launchArguments = getParameters().getRaw();
             app.start(stage);
         }
 

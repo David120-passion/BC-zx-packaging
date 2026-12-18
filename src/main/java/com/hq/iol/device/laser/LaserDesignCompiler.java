@@ -35,11 +35,13 @@ public final class LaserDesignCompiler {
             double width = positive(root.path("widthMm").asDouble(100), "打标区域宽度");
             double height = positive(root.path("heightMm").asDouble(100), "打标区域高度");
             int pen = root.path("pen").asInt(0);
+            boolean useExactSdkFonts = root.path("useExactSdkFonts").asBoolean(false);
             List<LaserObject> objects = new ArrayList<>();
             for (JsonNode element : root.path("elements")) {
-                addElement(objects, element, vars, pen, width, height, clock);
+                addElement(objects, element, vars, pen, width, height, clock, useExactSdkFonts);
             }
-            return new LaserDesign(root.path("name").asText("打标模板"), width, height, pen, objects);
+            return new LaserDesign(root.path("name").asText("打标模板"), width, height, pen,
+                    objects, LaserProcessSettings.fromTemplate(root));
         } catch (IllegalArgumentException e) {
             throw e;
         } catch (Exception e) {
@@ -47,18 +49,33 @@ public final class LaserDesignCompiler {
         }
     }
 
+    private static DesignElements.Bounds rotatedBounds(DesignElements.Bounds bounds, double rotation) {
+        double radians = Math.toRadians(rotation);
+        double cos = Math.abs(Math.cos(radians));
+        double sin = Math.abs(Math.sin(radians));
+        double width = bounds.width() * cos + bounds.height() * sin;
+        double height = bounds.width() * sin + bounds.height() * cos;
+        double centerX = bounds.x() + bounds.width() / 2;
+        double centerY = bounds.y() + bounds.height() / 2;
+        return new DesignElements.Bounds(centerX - width / 2, centerY - height / 2, width, height);
+    }
+
     private static void addElement(List<LaserObject> objects, JsonNode element, Map<String, String> vars,
-                                   int pen, double areaWidth, double areaHeight, Clock clock) {
+                                   int pen, double areaWidth, double areaHeight, Clock clock,
+                                   boolean useExactSdkFonts) {
         String type = element.path("type").asText();
         String id = element.path("id").asText(type + "_" + (objects.size() + 1));
         DesignElements.Bounds bounds = DesignElements.bounds(element);
-        if (bounds.x() < 0 || bounds.y() < 0 || bounds.x() + bounds.width() > areaWidth + 0.0001
-                || bounds.y() + bounds.height() > areaHeight + 0.0001) {
+        double rotation = element.path("rotation").asDouble(0);
+        DesignElements.Bounds rotatedBounds = rotatedBounds(bounds, rotation);
+        if (rotatedBounds.x() < 0 || rotatedBounds.y() < 0
+                || rotatedBounds.x() + rotatedBounds.width() > areaWidth + 0.0001
+                || rotatedBounds.y() + rotatedBounds.height() > areaHeight + 0.0001) {
             throw new IllegalArgumentException("组件超出打标区域: " + id);
         }
-        double rotation = element.path("rotation").asDouble(0);
         switch (type) {
-            case "text", "datetime", "serial" -> objects.add(text(element, id, vars, pen, bounds, rotation, clock));
+            case "text", "datetime", "serial" -> objects.add(
+                    text(element, id, vars, pen, bounds, rotation, clock, useExactSdkFonts));
             case "datamatrix", "qrcode", "barcode" -> objects.add(barcode(element, id, vars, pen, bounds, rotation));
             case "line" -> addLine(objects, element, id, pen, bounds);
             case "rect" -> addRectangle(objects, element, id, pen, bounds, rotation);
@@ -70,7 +87,8 @@ public final class LaserDesignCompiler {
     }
 
     private static LaserObject text(JsonNode element, String id, Map<String, String> vars, int pen,
-                                    DesignElements.Bounds bounds, double rotation, Clock clock) {
+                                    DesignElements.Bounds bounds, double rotation, Clock clock,
+                                    boolean useExactSdkFonts) {
         String type = element.path("type").asText();
         String content = switch (type) {
             case "datetime" -> LocalDateTime.now(clock).format(DateTimeFormatter.ofPattern(
@@ -84,9 +102,20 @@ public final class LaserDesignCompiler {
             throw new IllegalArgumentException("文本内容不能为空: " + id);
         }
         Map<String, Object> attributes = new LinkedHashMap<>();
-        attributes.put("font", font(element.path("fontFamily").asText("默认")));
+        String family = element.path("fontFamily").asText("默认");
+        String supportedFamily = font(family);
+        if (useExactSdkFonts && "等线".equals(family)) {
+            attributes.put("font", family);
+            attributes.put("fontFallback", supportedFamily);
+        } else {
+            attributes.put("font", supportedFamily);
+        }
         attributes.put("fontHeight", positive(element.path("fontSizeMm").asDouble(3), "字号"));
+        attributes.put("fontScale", positive(element.path("fontScale").asDouble(1), "字体横向缩放"));
         attributes.put("letterSpacing", element.path("letterSpacingMm").asDouble(0));
+        if (element.has("textSpacingMode")) {
+            attributes.put("textSpacingMode", element.path("textSpacingMode").asInt());
+        }
         attributes.put("align", switch (element.path("textAlign").asText("left")) {
             case "center" -> 1;
             case "right" -> 2;
@@ -131,6 +160,11 @@ public final class LaserDesignCompiler {
         }
         Map<String, Object> attributes = new LinkedHashMap<>();
         attributes.put("barcodeType", sdkType);
+        if ("datamatrix".equals(type) && element.path("gs1").asBoolean(false)) {
+            var matrix = LaserGs1DataMatrix.vectorize(content);
+            attributes.put("matrixSize", matrix.size());
+            attributes.put("matrixRuns", matrix.runs());
+        }
         attributes.put("module", positive(element.path("moduleMm").asDouble(
                 "datamatrix".equals(type) ? 0.75 : 0.3), "条码模块宽"));
         attributes.put("displayText", "barcode".equals(type) && element.path("displayText").asBoolean(true));
@@ -241,7 +275,8 @@ public final class LaserDesignCompiler {
     }
 
     private static String font(String family) {
-        if (family == null || family.isBlank() || "默认".equals(family) || "Dialog".equals(family)) {
+        if (family == null || family.isBlank() || "默认".equals(family) || "Dialog".equals(family)
+                || "等线".equalsIgnoreCase(family) || "DengXian".equalsIgnoreCase(family)) {
             return "Microsoft YaHei UI";
         }
         return "Monospaced".equals(family) ? "Consolas" : family;

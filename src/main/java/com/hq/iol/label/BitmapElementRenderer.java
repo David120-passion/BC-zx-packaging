@@ -32,13 +32,13 @@ final class BitmapElementRenderer {
     }
 
     static void draw(JsonNode element, Map<String, String> vars, int dpi, Graphics2D g) {
+        draw(element, vars, dpi, g, LocalDateTime.now());
+    }
+
+    static void draw(JsonNode element, Map<String, String> vars, int dpi, Graphics2D g, LocalDateTime dateTime) {
         int rotation = element.path("rotation").asInt(0);
         if (rotation != 0 && rotation != 90 && rotation != 180 && rotation != 270) {
             throw new IllegalArgumentException("旋转仅支持 0/90/180/270 度");
-        }
-        if ("datamatrix".equals(element.path("type").asText())
-                && element.path("gs1").asBoolean(false) && rotation != 0) {
-            throw new IllegalArgumentException("GS1 DataMatrix 仅支持 0 度旋转");
         }
         Graphics2D elementGraphics = (Graphics2D) g.create();
         try {
@@ -58,17 +58,17 @@ final class BitmapElementRenderer {
                 elementGraphics.rotate(Math.toRadians(rotation));
                 elementGraphics.translate(-centerX, -centerY);
             }
-            drawUnrotated(element, vars, dpi, elementGraphics);
+            drawUnrotated(element, vars, dpi, elementGraphics, dateTime);
         } finally {
             elementGraphics.dispose();
         }
     }
 
     private static void drawUnrotated(JsonNode element, Map<String, String> vars,
-                                      int dpi, Graphics2D g) {
+                                      int dpi, Graphics2D g, LocalDateTime dateTime) {
         String type = element.path("type").asText();
         switch (type) {
-            case "text", "datetime", "serial" -> drawText(element, vars, dpi, g);
+            case "text", "datetime", "serial" -> drawText(element, vars, dpi, g, dateTime);
             case "image" -> drawImage(element, dpi, g);
             case "datamatrix" -> drawDataMatrix(element, vars, dpi, g);
             case "barcode" -> drawBarcode(element, vars, dpi, g);
@@ -81,10 +81,11 @@ final class BitmapElementRenderer {
         }
     }
 
-    private static void drawText(JsonNode element, Map<String, String> vars, int dpi, Graphics2D g) {
+    private static void drawText(JsonNode element, Map<String, String> vars, int dpi, Graphics2D g,
+                                 LocalDateTime dateTime) {
         String type = element.path("type").asText();
         String content = switch (type) {
-            case "datetime" -> LocalDateTime.now().format(DateTimeFormatter.ofPattern(
+            case "datetime" -> dateTime.format(DateTimeFormatter.ofPattern(
                     element.path("format").asText("yyyy-MM-dd HH:mm:ss")));
             case "serial" -> serialValue(element);
             default -> VariableSupport.resolveContent(element, vars);
@@ -105,17 +106,41 @@ final class BitmapElementRenderer {
         int y = LabelRenderer.dot(element.path("y").asDouble(), dpi);
         int spacing = LabelRenderer.dot(element.path("letterSpacingMm").asDouble(0), dpi);
         FontMetrics metrics = g.getFontMetrics();
-        int textWidth = metrics.stringWidth(content) + Math.max(0, content.length() - 1) * spacing;
+        double fontScale = element.path("fontScale").asDouble(1);
+        if (fontScale <= 0) {
+            throw new IllegalArgumentException("字体横向缩放必须为正数");
+        }
+        int textWidth = (int) Math.round((metrics.stringWidth(content)
+                + Math.max(0, content.length() - 1) * spacing) * fontScale);
         if (element.has("widthMm")) {
             int available = LabelRenderer.dot(element.path("widthMm").asDouble(), dpi);
             String align = element.path("textAlign").asText("left");
             if ("center".equals(align)) {
-                x += Math.max(0, (available - textWidth) / 2);
+                x += (available - textWidth) / 2;
             } else if ("right".equals(align)) {
-                x += Math.max(0, available - textWidth);
+                x += available - textWidth;
             }
         }
         int baseline = y + fontSize;
+        if (fontScale != 1) {
+            Graphics2D scaled = (Graphics2D) g.create();
+            try {
+                scaled.scale(fontScale, 1);
+                if (spacing == 0) {
+                    scaled.drawString(content, (int) Math.round(x / fontScale), baseline);
+                } else {
+                    int cursor = x;
+                    for (int i = 0; i < content.length(); i++) {
+                        String character = content.substring(i, i + 1);
+                        scaled.drawString(character, (int) Math.round(cursor / fontScale), baseline);
+                        cursor += metrics.stringWidth(character) + spacing;
+                    }
+                }
+            } finally {
+                scaled.dispose();
+            }
+            return;
+        }
         if (spacing == 0) {
             g.drawString(content, x, baseline);
             return;

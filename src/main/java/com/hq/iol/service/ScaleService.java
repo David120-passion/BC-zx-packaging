@@ -67,7 +67,7 @@ public class ScaleService {
                 return Optional.empty();
             }
             try {
-                return Optional.of(scale.readAfterAdjustment(timeout()));
+                return Optional.of(scale.readAfterAdjustmentWithWeightFallback(timeout()));
             } catch (IOException | ScaleProtocolException | ScaleTimeoutException ex) {
                 throw new IOException(operation + "发送队列已排空，回读失败：" + ex.getMessage(), ex);
             }

@@ -45,6 +45,48 @@ public class TemplateRepository {
         return list.get(0);
     }
 
+    public LabelTemplate findPrintTemplate(int recipe) {
+        List<LabelTemplate> matches = printTemplatesForRecipe(recipe);
+        if (matches.isEmpty()) {
+            throw new IllegalStateException("未找到 PLC 配方 R" + recipe + " 对应的打印模板。");
+        }
+        if (matches.size() > 1) {
+            throw new IllegalStateException("PLC 配方 R" + recipe + " 对应多个打印模板，请修正模板名称。");
+        }
+        return matches.getFirst();
+    }
+
+    public synchronized void insertPrintTemplate(String name, String designJson) {
+        validatePrintName(null, name);
+        insert(name, designJson, false);
+    }
+
+    public synchronized void savePrintTemplate(String oldName, String name, String designJson) {
+        validatePrintName(oldName, name);
+        int count = jdbc.update("UPDATE " + table + " SET name=?, design_json=?, updated_at=? WHERE name=?",
+                name, designJson, Instant.now().toString(), oldName);
+        if (count == 0) {
+            throw new IllegalStateException("模板不存在: " + oldName);
+        }
+    }
+
+    private void validatePrintName(String oldName, String name) {
+        int recipe = PrintTemplateName.requireRecipe(name);
+        boolean used = printTemplatesForRecipe(recipe).stream()
+                .anyMatch(template -> !template.name().equals(oldName));
+        if (used) {
+            throw new IllegalArgumentException("配方 R" + recipe + " 已有打印模板，请使用其他配方号。");
+        }
+    }
+
+    private List<LabelTemplate> printTemplatesForRecipe(int recipe) {
+        return jdbc.query("SELECT id,name,design_json,builtin,updated_at FROM " + table + " WHERE name GLOB ?",
+                (rs, n) -> new LabelTemplate(rs.getLong(1), rs.getString(2),
+                        rs.getString(3), rs.getInt(4) == 1, rs.getString(5)), "R" + recipe + "-*")
+                .stream().filter(template -> PrintTemplateName.recipeOf(template.name()) == recipe && recipe > 0)
+                .toList();
+    }
+
     public void insert(String name, String designJson, boolean builtin) {
         if (jdbc.queryForObject("SELECT COUNT(*) FROM "+table+" WHERE name=?",
                 Integer.class, name) > 0) {

@@ -21,6 +21,7 @@
     <javafx.platform>win</javafx.platform>
     <vertx.version>4.5.10</vertx.version>
     <sqlite.version>3.46.0.0</sqlite.version>
+    <laser.excludedTests>EzcadLaserDriverLiveTest</laser.excludedTests>
   </properties>
 
   <dependencies>
@@ -109,6 +110,15 @@
       </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <excludes>
+            <exclude>${laser.excludedTests}</exclude>
+          </excludes>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-jar-plugin</artifactId>
         <configuration>
           <archive>
@@ -152,6 +162,7 @@
                   <arg value="/platform:x86"/>
                   <arg value="/target:exe"/>
                   <arg value="/reference:System.Web.Extensions.dll"/>
+                  <arg value="/reference:System.Drawing.dll"/>
                   <arg value="/out:${project.build.directory}/laser-bridge/LaserBridge.exe"/>
                   <arg path="${project.basedir}/src/native/laser-bridge/LaserBridge.cs"/>
                 </exec>
@@ -164,7 +175,16 @@
   </build>
   <profiles>
     <profile>
+      <id>live-laser-tests</id>
+      <properties>
+        <laser.excludedTests></laser.excludedTests>
+      </properties>
+    </profile>
+    <profile>
       <id>dist</id>
+      <properties>
+        <skipTests>true</skipTests>
+      </properties>
       <build>
         <plugins>
           <plugin>
@@ -204,6 +224,13 @@
                     <copy todir="${project.build.directory}/laser-runtime/laser-driver">
                       <fileset dir="${project.basedir}/src/main/laser-driver"/>
                     </copy>
+                    <delete dir="${project.build.directory}/package-content/data" quiet="true"/>
+                    <mkdir dir="${project.build.directory}/package-content/data"/>
+                    <copy file="${project.basedir}/data/app.db" todir="${project.build.directory}/package-content/data"/>
+                    <copy file="${project.basedir}/data/production.db" todir="${project.build.directory}/package-content/data"/>
+                    <copy todir="${project.build.directory}/package-content/data/laser-assets">
+                      <fileset dir="${project.basedir}/data/laser-assets"/>
+                    </copy>
                   </target>
                 </configuration>
               </execution>
@@ -233,6 +260,17 @@
                 <goals><goal>run</goal></goals>
                 <configuration>
                   <target>
+                    <sql driver="org.sqlite.JDBC"
+                         url="jdbc:sqlite:${project.build.directory}/package-content/data/app.db"
+                         src="${project.basedir}/src/main/packaging/clean-release-db.sql"
+                         userid="" password="" onerror="abort">
+                      <classpath>
+                        <fileset dir="${project.build.directory}/jpackage-input">
+                          <include name="sqlite-jdbc-${sqlite.version}.jar"/>
+                          <include name="slf4j-api-*.jar"/>
+                        </fileset>
+                      </classpath>
+                    </sql>
                     <delete quiet="true">
                       <fileset dir="${project.build.directory}/jpackage-input">
                         <include name="javafx-*.jar"/>
@@ -259,7 +297,7 @@
                       <arg value="--main-class"/>
                       <arg value="com.hq.iol.MainApp"/>
                       <arg value="--add-modules"/>
-                      <arg value="java.base,java.compiler,java.desktop,java.instrument,java.logging,java.management,java.naming,java.net.http,java.prefs,java.rmi,java.scripting,java.security.jgss,java.sql,java.sql.rowset,java.xml,jdk.attach,jdk.crypto.ec,jdk.jdi,jdk.jfr,jdk.localedata,jdk.unsupported,jdk.unsupported.desktop"/>
+                      <arg value="java.base,java.compiler,java.desktop,java.instrument,java.logging,java.management,java.naming,java.net.http,java.prefs,java.rmi,java.scripting,java.security.jgss,java.sql,java.sql.rowset,java.xml,jdk.attach,jdk.crypto.ec,jdk.httpserver,jdk.jdi,jdk.jfr,jdk.localedata,jdk.unsupported,jdk.unsupported.desktop"/>
                       <arg value="--jlink-options"/>
                       <arg value="--strip-debug --no-man-pages --no-header-files --strip-native-commands"/>
                       <arg value="--java-options"/>
@@ -272,7 +310,16 @@
                       <arg value="${project.build.directory}/laser-runtime/laser-sdk"/>
                       <arg value="--app-content"/>
                       <arg value="${project.build.directory}/laser-runtime/laser-driver"/>
+                      <arg value="--app-content"/>
+                      <arg value="${project.build.directory}/package-content/data"/>
                     </exec>
+                    <loadfile property="jpackage.runtime.release"
+                              srcFile="${project.build.directory}/dist/IOLPackaging-v${project.version}/runtime/release"/>
+                    <condition property="jpackage.http.server.available">
+                      <contains string="${jpackage.runtime.release}" substring="jdk.httpserver"/>
+                    </condition>
+                    <fail unless="jpackage.http.server.available"
+                          message="发布运行环境缺少 jdk.httpserver，激光端 HTTP 服务将无法启动"/>
                   </target>
                 </configuration>
               </execution>

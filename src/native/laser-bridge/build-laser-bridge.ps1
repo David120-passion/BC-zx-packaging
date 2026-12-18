@@ -4,7 +4,7 @@
 #   - target/laser-bridge/          (layout used by pom.xml antrun compile-laser-bridge)
 #
 # Run from the repository root:  powershell -File src/native/laser-bridge/build-laser-bridge.ps1
-# No third-party dependencies; only System.Web.Extensions (shipped with .NET Framework).
+# No third-party dependencies; the referenced assemblies ship with .NET Framework.
 
 $ErrorActionPreference = 'Stop'
 $repoPath = (Resolve-Path "$PSScriptRoot\..\..\..").Path
@@ -17,7 +17,7 @@ $csc = 'C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe'
 if (-not (Test-Path $csc)) { throw "csc.exe not found at $csc" }
 
 & $csc /nologo /platform:x86 /optimize+ /target:exe /utf8output `
-    /r:System.Web.Extensions.dll `
+    /r:System.Web.Extensions.dll /r:System.Drawing.dll `
     /out:"$outDir\LaserBridge.exe" `
     "$PSScriptRoot\LaserBridge.cs"
 if ($LASTEXITCODE -ne 0) { throw "csc failed with exit code $LASTEXITCODE" }

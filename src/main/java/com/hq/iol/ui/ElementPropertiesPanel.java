@@ -123,7 +123,11 @@ public class ElementPropertiesPanel {
             case "barcode" -> barcodeProperties();
             case "qrcode" -> {
                 addNumber("尺寸 (mm)", "sizeMm", 2, 100, false);
-                addContentField();
+                if (laserMode) {
+                    addContentField();
+                } else {
+                    addCodeContentField(false);
+                }
                 addChoice("容错级别", "errorLevel", options(
                         "L (7%)", "L", "M (15%)", "M", "Q (25%)", "Q", "H (30%)", "H"));
                 addRotation();
@@ -179,6 +183,16 @@ public class ElementPropertiesPanel {
         addSize();
         addContentField();
         textStyleProperties();
+        if (!laserMode) {
+            addNumber("横向缩放（1 = 原宽）", "fontScale", 0.1, 5, false);
+            Map<String, Object> formats = options("原值", "", "yyyy-MM-dd", "yyyy-MM-dd",
+                    "yyMMdd", "yyMMdd", "yyyyMMdd", "yyyyMMdd");
+            String currentFormat = element.path("dateFormat").asText();
+            if (!currentFormat.isBlank()) {
+                formats.putIfAbsent(currentFormat, currentFormat);
+            }
+            addChoice("变量日期格式", "dateFormat", formats);
+        }
         addChoice("对齐", "textAlign", options("左对齐", "left", "居中", "center", "右对齐", "right"));
         addNumber("字间距 (mm)", "letterSpacingMm", 0, 5, false);
         addRotation();
@@ -189,10 +203,14 @@ public class ElementPropertiesPanel {
         addNumber("模块宽 (mm)", "moduleMm", 0.1, 5, false);
         addBoolean("GS1 模式", "gs1", true);
         if (element.path("gs1").asBoolean(false)) {
-            addGs1ContentField();
+            addCodeContentField(true);
             elementSettings.getChildren().add(empty("GS1 固定 0°；AI 示例：(01){{diNo}}；网址可使用 (8200){{url}}"));
         } else {
-            addContentField();
+            if (laserMode) {
+                addContentField();
+            } else {
+                addCodeContentField(false);
+            }
             addRotation();
         }
     }
@@ -229,12 +247,19 @@ public class ElementPropertiesPanel {
         addChoice("旋转", "rotation", options("0°", 0, "90°", 90, "180°", 180, "270°", 270));
     }
 
-    private void addGs1ContentField() {
+    private void addCodeContentField(boolean gs1) {
         List<TemplateVariable> variables = variableSupplier.get();
         ObjectNode target = element;
         ComboBox<String> modeBox = new ComboBox<>();
-        modeBox.getItems().addAll("固定值", "变量");
-        modeBox.setValue("variable".equals(target.path("contentMode").asText()) ? "变量" : "固定值");
+        modeBox.getItems().addAll("固定值", "变量表达式");
+        if (!gs1) {
+            modeBox.getItems().add("单个变量");
+        }
+        modeBox.setValue(switch (target.path("contentMode").asText()) {
+            case "expression" -> "变量表达式";
+            case "variable" -> gs1 ? "变量表达式" : "单个变量";
+            default -> "固定值";
+        });
 
         TextField expression = new TextField(target.path("content").asText(""));
         expression.setPrefColumnCount(12);
@@ -244,6 +269,9 @@ public class ElementPropertiesPanel {
         variableBox.getItems().setAll(variables);
         variableBox.setCellFactory(view -> variableCell());
         variableBox.setButtonCell(variableCell());
+        String variableKey = target.path("variableKey").asText();
+        variables.stream().filter(variable -> variable.key().equals(variableKey)).findFirst()
+                .ifPresent(variableBox::setValue);
         variableBox.setPromptText(variables.isEmpty() ? "请先在变量管理中新增变量" : "选择变量");
         variableBox.setMinWidth(0);
         variableBox.setMaxWidth(Double.MAX_VALUE);
@@ -253,18 +281,19 @@ public class ElementPropertiesPanel {
         HBox insertion = new HBox(6, variableBox, insert);
         insertion.setMinWidth(0);
         HBox.setHgrow(variableBox, Priority.ALWAYS);
-        VBox variableEditor = new VBox(6, expression, wrap("插入变量", insertion));
+        VBox variableEditor = new VBox(6);
         variableEditor.setMinWidth(0);
         variableEditor.setMaxWidth(Double.MAX_VALUE);
         VBox valueEditor = new VBox();
         valueEditor.setMinWidth(0);
 
         Runnable apply = () -> {
-            if (element != target) {
+            if (element != target || "单个变量".equals(modeBox.getValue())) {
                 return;
             }
             String content = expression.getText();
-            String mode = "变量".equals(modeBox.getValue()) ? "variable" : "fixed";
+            String expressionMode = gs1 ? "variable" : "expression";
+            String mode = "变量表达式".equals(modeBox.getValue()) ? expressionMode : "fixed";
             if (!content.equals(target.path("content").asText(""))
                     || !mode.equals(target.path("contentMode").asText())) {
                 target.put("content", content);
@@ -273,11 +302,23 @@ public class ElementPropertiesPanel {
             }
         };
         Runnable showMode = () -> {
-            boolean variable = "变量".equals(modeBox.getValue());
-            expression.setPromptText(variable
-                    ? "(01){{diNo}}(21){{serialNo}}" : "(01)123456(02)123456");
-            valueEditor.getChildren().setAll(wrap(variable ? "变量表达式" : "固定值",
-                    variable ? variableEditor : expression));
+            boolean expressionMode = "变量表达式".equals(modeBox.getValue());
+            boolean single = "单个变量".equals(modeBox.getValue());
+            valueEditor.getChildren().clear();
+            variableEditor.getChildren().clear();
+            insert.setVisible(expressionMode);
+            insert.setManaged(expressionMode);
+            if (expressionMode) {
+                expression.setPromptText(gs1 ? "(01){{diNo}}(21){{serialNo}}"
+                        : "DI={{diNo}}&SN={{serialNo}}");
+                variableEditor.getChildren().addAll(expression, wrap("插入变量", insertion));
+                valueEditor.getChildren().add(wrap("变量表达式", variableEditor));
+            } else if (single) {
+                valueEditor.getChildren().add(wrap("变量", insertion));
+            } else {
+                expression.setPromptText(gs1 ? "(01)123456(02)123456" : "输入二维码内容");
+                valueEditor.getChildren().add(wrap("固定值", expression));
+            }
         };
         showMode.run();
         expression.setOnAction(event -> apply.run());
@@ -290,9 +331,23 @@ public class ElementPropertiesPanel {
             if (mode == null || element != target) {
                 return;
             }
-            target.put("contentMode", "变量".equals(mode) ? "variable" : "fixed");
             showMode.run();
-            onChange.run();
+            if ("单个变量".equals(mode)) {
+                target.put("contentMode", "variable");
+                TemplateVariable variable = variableBox.getValue();
+                if (variable != null) {
+                    target.put("variableKey", variable.key());
+                }
+                onChange.run();
+            } else {
+                apply.run();
+            }
+        });
+        variableBox.valueProperty().addListener((obs, oldValue, variable) -> {
+            if (element == target && variable != null && "单个变量".equals(modeBox.getValue())) {
+                target.put("variableKey", variable.key());
+                onChange.run();
+            }
         });
         insert.setOnAction(event -> {
             if (element != target) {
@@ -409,14 +464,15 @@ public class ElementPropertiesPanel {
     }
 
     private void addNumber(String label, String field, double min, double max, boolean integer) {
-        TextField input = new TextField(element.path(field).asText());
+        String defaultText = "fontScale".equals(field) ? "1.0" : "";
+        TextField input = new TextField(element.path(field).asText(defaultText));
         Runnable apply = () -> {
             if (element == null) {
                 return;
             }
             try {
                 double value = Double.parseDouble(input.getText().trim());
-                if (value < min || value > max || (integer && value != Math.rint(value))) {
+                if (!Double.isFinite(value) || value < min || value > max || (integer && value != Math.rint(value))) {
                     throw new NumberFormatException();
                 }
                 double previous = element.path(field).asDouble();
@@ -429,7 +485,7 @@ public class ElementPropertiesPanel {
                     onChange.run();
                 }
             } catch (NumberFormatException e) {
-                input.setText(element.path(field).asText());
+                input.setText(element.path(field).asText(defaultText));
                 onError.accept(label + " 须为 " + min + "–" + max + (integer ? " 的整数" : " 之间的数字"));
             }
         };
@@ -445,7 +501,7 @@ public class ElementPropertiesPanel {
 
     private static double stepFor(String field) {
         return switch (field) {
-            case "moduleMm", "thicknessMm" -> 0.1;
+            case "moduleMm", "thicknessMm", "fontScale" -> 0.1;
             default -> 0.5;
         };
     }
@@ -464,6 +520,8 @@ public class ElementPropertiesPanel {
             element.put(field, value);
             if ("gs1".equals(field) && value) {
                 element.put("rotation", 0);
+            } else if ("gs1".equals(field) && "variable".equals(element.path("contentMode").asText())) {
+                element.put("contentMode", "expression");
             }
             onChange.run();
             if (rebuild) {
@@ -519,12 +577,12 @@ public class ElementPropertiesPanel {
             }
             try {
                 double value = Double.parseDouble(input.getText().trim());
-                if (value < min || value > max) {
+                if (!Double.isFinite(value) || value < min || value > max) {
                     throw new NumberFormatException();
                 }
-                double stepped = Math.round(value * 2) / 2.0;
-                design.put(field, stepped);
-                input.setText(String.valueOf(stepped));
+                double dimension = laserMode ? Math.round(value * 2) / 2.0 : value;
+                design.put(field, dimension);
+                input.setText(String.valueOf(dimension));
                 updateDots();
                 onChange.run();
             } catch (NumberFormatException e) {

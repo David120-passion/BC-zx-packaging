@@ -5,8 +5,34 @@ import org.junit.jupiter.api.Test;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class LabelRendererTsplTest {
+
+    @Test
+    void 二维码表达式在预览和打印中使用同一组变量() {
+        String design = """
+                {"widthMm":20,"heightMm":20,"elements":[
+                  {"type":"qrcode","x":1,"y":1,"sizeMm":15,"contentMode":"expression",
+                   "content":"DI={{diNo}}&SN={{serialNo}}"}
+                ]}
+                """;
+        var variables = Map.of("diNo", "06975897610400", "serialNo", "SN001");
+        assertThat(VariableSupport.extractRequired(design)).containsExactly("diNo", "serialNo");
+        assertThat(LabelRenderer.renderTspl(design, variables, 600))
+                .contains("QRCODE ").contains("\"DI=06975897610400&SN=SN001\"");
+        assertThatThrownBy(() -> LabelRenderer.renderTspl(design, Map.of("diNo", "06975897610400"), 600))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("serialNo");
+
+        String fixed = design.replace("\"expression\"", "\"fixed\"")
+                .replace("DI={{diNo}}&SN={{serialNo}}", "DI=06975897610400&SN=SN001");
+        var preview = LabelRenderer.renderPreview(design, variables);
+        var expected = LabelRenderer.renderPreview(fixed, Map.of());
+        int width = expected.getWidth();
+        int height = expected.getHeight();
+        assertThat(preview.getRGB(0, 0, width, height, null, 0, width))
+                .isEqualTo(expected.getRGB(0, 0, width, height, null, 0, width));
+    }
 
     private static final Map<String, String> LENS_VARS = Map.of(
             "diNo", "06975897610400", "sterileDate", "2026-05-28", "expiryDate", "2031-05-28",

@@ -6,6 +6,7 @@ import com.hq.iol.device.printer.Gs1DataMatrix;
 
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
+import java.time.LocalDateTime;
 import java.util.Map;
 
 /** 唯一标签渲染器：design JSON + 变量 → 混合 TSPL 与 BufferedImage 预览。 */
@@ -29,7 +30,28 @@ public final class LabelRenderer {
         return dpi;
     }
 
+    /** 系统时间和外部图片内容会独立于设计稿与变量发生变化。 */
+    public static boolean canReuseRenderedTspl(String designJson) {
+        for (JsonNode element : parse(designJson).path("elements")) {
+            String type = element.path("type").asText();
+            if (type.equals("datetime")) {
+                return false;
+            }
+            if (type.equals("image")) {
+                String source = element.path("source").asText();
+                if (!source.isBlank() && !source.startsWith("data:")) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     public static String renderTspl(String designJson, Map<String, String> vars, int dpi) {
+        return renderTspl(designJson, vars, dpi, LocalDateTime.now());
+    }
+
+    public static String renderTspl(String designJson, Map<String, String> vars, int dpi, LocalDateTime dateTime) {
         JsonNode root = parse(designJson);
         double widthMm = root.path("widthMm").asDouble();
         double heightMm = root.path("heightMm").asDouble();
@@ -51,7 +73,7 @@ public final class LabelRenderer {
                     g2d.setColor(java.awt.Color.WHITE);
                     g2d.fillRect(0, 0, bitmap.getWidth(), bitmap.getHeight());
                 }
-                BitmapElementRenderer.draw(element, vars, dpi, g2d);
+                BitmapElementRenderer.draw(element, vars, dpi, g2d, dateTime);
                 continue;
             }
             String type = element.path("type").asText();
@@ -76,9 +98,6 @@ public final class LabelRenderer {
     private static boolean requiresBitmap(JsonNode element) {
         String type = element.path("type").asText();
         int rotation = element.path("rotation").asInt(0);
-        if ("datamatrix".equals(type) && element.path("gs1").asBoolean(false) && rotation != 0) {
-            throw new IllegalArgumentException("GS1 DataMatrix 仅支持 0 度旋转");
-        }
         return switch (type) {
             case "text", "image", "datetime", "serial", "circle", "table" -> true;
             case "rect", "barcode", "qrcode", "datamatrix" -> rotation != 0;

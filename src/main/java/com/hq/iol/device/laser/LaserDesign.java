@@ -10,7 +10,11 @@ import java.util.Locale;
 import java.util.Set;
 
 public record LaserDesign(String name, double widthMm, double heightMm, int pen,
-                          List<LaserObject> objects) {
+                          List<LaserObject> objects, LaserProcessSettings process) {
+
+    public LaserDesign(String name, double widthMm, double heightMm, int pen, List<LaserObject> objects) {
+        this(name, widthMm, heightMm, pen, objects, LaserProcessSettings.DEFAULT);
+    }
 
     public LaserDesign {
         if (widthMm <= 0 || heightMm <= 0 || !Double.isFinite(widthMm) || !Double.isFinite(heightMm)) {
@@ -38,6 +42,7 @@ public record LaserDesign(String name, double widthMm, double heightMm, int pen,
         node.put("widthMm", widthMm);
         node.put("heightMm", heightMm);
         node.put("pen", pen);
+        if (!process.equals(LaserProcessSettings.DEFAULT)) node.set("laserProcess", process.toJson());
         ArrayNode items = node.putArray("objects");
         objects.forEach(object -> items.add(object.toJson()));
         return node;

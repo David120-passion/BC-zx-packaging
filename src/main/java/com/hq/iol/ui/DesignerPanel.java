@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.hq.iol.label.DesignElements;
 import com.hq.iol.label.LabelRenderer;
 import com.hq.iol.label.LabelTemplate;
+import com.hq.iol.label.PrintTemplateName;
 import com.hq.iol.label.TemplateRepository;
 import com.hq.iol.label.VariableSupport;
 import com.hq.iol.service.PrintService;
@@ -29,7 +30,9 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextField;
 import javafx.scene.control.TextInputDialog;
+import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.GridPane;
@@ -75,6 +78,7 @@ public class DesignerPanel {
     private final Button saveButton = new Button("保存模板");
     private final Button printButton = new Button("测试打印");
     private final Button previewButton = new Button("TSPL 预览");
+    private final TextField templateNameField = new TextField();
 
     private ObjectNode design;
     private String currentName;
@@ -84,6 +88,11 @@ public class DesignerPanel {
     private double dragOffsetX;
     private double dragOffsetY;
     private Parent propertiesView;
+    private boolean readOnly;
+
+    public void setReadOnly(boolean readOnly) {
+        this.readOnly = readOnly;
+    }
 
     @org.springframework.beans.factory.annotation.Autowired
     public DesignerPanel(TemplateRepository repo, PrintService printService, UiLogService uiLog,
@@ -117,6 +126,9 @@ public class DesignerPanel {
     }
 
     public Parent build() {
+        if (readOnly) {
+            emptyCanvas.setText("暂无模板，请选择模板");
+        }
         configureTemplateList();
         configureActions();
         configureCanvas();
@@ -124,25 +136,74 @@ public class DesignerPanel {
         Label listTitle = new Label("模板库");
         listTitle.getStyleClass().add("card-title");
         HBox listActions = new HBox(8, newButton, deleteButton);
+        VBox templateLibrary = new VBox(10, listTitle, templateList, listActions);
+        templateLibrary.getStyleClass().add("card");
+
         Label componentTitle = new Label("组件（点击添加）");
         componentTitle.getStyleClass().add("card-title");
+        componentTitle.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(componentTitle, Priority.ALWAYS);
+        HBox componentHeader = new HBox(6, componentTitle);
+        componentHeader.setAlignment(Pos.CENTER_LEFT);
+        if (outputMode == OutputMode.LABEL && !readOnly) {
+            Button help = new Button("?");
+            help.setId("component-help");
+            help.setAccessibleText("组件属性说明");
+            help.setTooltip(new Tooltip("组件属性说明"));
+            help.setPadding(new Insets(2, 7, 2, 7));
+            help.setOnAction(event -> new ComponentHelpDialog(help.getScene()).show());
+            componentHeader.getChildren().add(help);
+        }
         GridPane palette = componentPalette();
-        VBox left = new VBox(10, listTitle, templateList, listActions, componentTitle, palette);
-        left.getStyleClass().add("card");
+        ScrollPane paletteScroll = new ScrollPane(palette);
+        paletteScroll.setFitToWidth(true);
+        paletteScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        paletteScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        paletteScroll.setMinHeight(0);
+        paletteScroll.getStyleClass().addAll("config-scroll", "component-palette-scroll");
+        VBox componentCard = new VBox(8, componentHeader, paletteScroll);
+        componentCard.getStyleClass().add("card");
+        VBox.setVgrow(paletteScroll, Priority.ALWAYS);
+        VBox.setVgrow(componentCard, Priority.ALWAYS);
+        if (readOnly) {
+            newButton.setVisible(false);
+            newButton.setManaged(false);
+            deleteButton.setVisible(false);
+            deleteButton.setManaged(false);
+            listActions.setVisible(false);
+            listActions.setManaged(false);
+            componentCard.setVisible(false);
+            componentCard.setManaged(false);
+        }
+        VBox left = new VBox(10, templateLibrary, componentCard);
         left.setPrefWidth(220);
         left.setMinWidth(195);
         templateList.setFixedCellSize(TEMPLATE_ROW_HEIGHT);
         templateList.setPrefHeight(TEMPLATE_ROWS * TEMPLATE_ROW_HEIGHT + 4);
-        templateList.setMinHeight(templateList.getPrefHeight());
+        templateList.setMinHeight(3 * TEMPLATE_ROW_HEIGHT + 4);
         templateList.setMaxHeight(templateList.getPrefHeight());
         VBox.setVgrow(templateList, Priority.NEVER);
-        palette.setMaxHeight(Double.MAX_VALUE);
-        VBox.setVgrow(palette, Priority.ALWAYS);
 
         saveButton.getStyleClass().add("btn-primary");
+        if (readOnly) {
+            saveButton.setVisible(false);
+            saveButton.setManaged(false);
+        }
         HBox toolbar = new HBox(8, saveButton, previewButton, printButton);
         toolbar.setAlignment(Pos.CENTER_LEFT);
         VBox toolbarCard = new VBox(6, toolbar, banner.node());
+        if (outputMode == OutputMode.LABEL && !readOnly) {
+            Label nameLabel = new Label("模板名称");
+            nameLabel.setLabelFor(templateNameField);
+            templateNameField.setPromptText("R2-PCA81自粘标签");
+            HBox nameRow = new HBox(8, nameLabel, templateNameField);
+            nameRow.setAlignment(Pos.CENTER_LEFT);
+            HBox.setHgrow(templateNameField, Priority.ALWAYS);
+            Label nameHint = new Label(PrintTemplateName.FORMAT_HINT + " PLC 按 MW100 配方号选择。");
+            nameHint.setWrapText(true);
+            nameHint.getStyleClass().add("hint");
+            toolbarCard.getChildren().addAll(0, List.of(nameRow, nameHint));
+        }
         toolbarCard.getStyleClass().add("toolbar-card");
 
         emptyCanvas.getStyleClass().add("empty-state");
@@ -164,6 +225,9 @@ public class DesignerPanel {
         center.setMinWidth(0);
 
         propertiesView = properties.build();
+        if (readOnly) {
+            propertiesView.setDisable(true);
+        }
         ScrollPane propertiesScroll = new ScrollPane(propertiesView);
         propertiesScroll.setFitToWidth(true);
         propertiesScroll.getStyleClass().add("config-scroll");
@@ -237,7 +301,7 @@ public class DesignerPanel {
                 setGraphic(row);
             }
         });
-        templateList.setPlaceholder(new Label("暂无模板，请新建"));
+        templateList.setPlaceholder(new Label(readOnly ? "暂无模板" : "暂无模板，请新建"));
         templateList.getSelectionModel().selectedItemProperty()
                 .addListener((obs, oldValue, template) -> loadTemplate(template));
     }
@@ -255,7 +319,9 @@ public class DesignerPanel {
     private void configureCanvas() {
         paper.getStyleClass().add("designer-paper");
         canvas.setOnMousePressed(e -> selectAt(e.getX(), e.getY()));
-        canvas.setOnMouseDragged(e -> dragTo(e.getX(), e.getY()));
+        if (!readOnly) {
+            canvas.setOnMouseDragged(e -> dragTo(e.getX(), e.getY()));
+        }
         canvas.setOnMouseReleased(e -> {
             onDesignChanged();
             properties.setElement((ObjectNode) selected);
@@ -264,8 +330,9 @@ public class DesignerPanel {
 
     private void reloadList() {
         List<LabelTemplate> templates = repo.findAll();
+        String nameToSelect = currentName;
         templateList.getItems().setAll(templates);
-        templates.stream().filter(t -> t.name().equals(currentName)).findFirst()
+        templates.stream().filter(t -> t.name().equals(nameToSelect)).findFirst()
                 .ifPresentOrElse(templateList.getSelectionModel()::select, () -> {
                     if (!templates.isEmpty()) {
                         templateList.getSelectionModel().selectFirst();
@@ -283,6 +350,7 @@ public class DesignerPanel {
         }
         try {
             currentName = template.name();
+            templateNameField.setText(currentName);
             currentBuiltin = template.builtin();
             design = (ObjectNode) MAPPER.readTree(template.designJson());
             selected = null;
@@ -306,6 +374,7 @@ public class DesignerPanel {
     private void clearWorkspace() {
         design = null;
         currentName = null;
+        templateNameField.clear();
         currentBuiltin = false;
         selected = null;
         elementCounter = 0;
@@ -324,12 +393,13 @@ public class DesignerPanel {
         newButton.setDisable(busy.get());
         deleteButton.setDisable(busy.get() || noTemplate || currentBuiltin);
         saveButton.setDisable(busy.get() || noTemplate);
+        templateNameField.setDisable(busy.get() || noTemplate);
         printButton.setDisable(busy.get() || noTemplate);
         previewButton.setDisable(busy.get() || noTemplate);
         templateList.setDisable(busy.get());
         canvas.setDisable(busy.get());
         if (propertiesView != null) {
-            propertiesView.setDisable(busy.get());
+            propertiesView.setDisable(readOnly || busy.get());
         }
     }
 
@@ -449,7 +519,10 @@ public class DesignerPanel {
             vars.putIfAbsent(variable, switch (variable) {
                 case "type" -> "IOL-DEMO";
                 case "power" -> "+20.0D";
-                case "totalDia", "bodyDia", "optDia", "cutDia" -> "12.0";
+                case "totalDia" -> "12.0";
+                case "bodyDia", "optDia" -> "6.0";
+                case "cutDia" -> "2.0";
+                case "aConstant" -> "118.0";
                 case "registerNo" -> "REG-DEMO";
                 default -> "SAMPLE";
             });
@@ -510,29 +583,60 @@ public class DesignerPanel {
             banner.fail("请先打开模板");
             return;
         }
-        String json = designSnapshot.toString();
+        boolean printTemplate = outputMode == OutputMode.LABEL;
+        String name = printTemplate ? templateNameField.getText().trim() : nameSnapshot;
+        if (printTemplate && !validatePrintName(name)) {
+            return;
+        }
+        String json = printTemplate ? designSnapshot.deepCopy().put("name", name).toString() : designSnapshot.toString();
         startTask("正在保存模板…", () -> {
-            repo.update(nameSnapshot, json);
-            banner.success("模板已保存：" + nameSnapshot);
-            uiLog.info("模板已保存: " + nameSnapshot);
+            if (printTemplate) {
+                repo.savePrintTemplate(nameSnapshot, name, json);
+                if (!name.equals(nameSnapshot)) {
+                    Platform.runLater(() -> {
+                        currentName = name;
+                        reloadList();
+                    });
+                }
+            } else {
+                repo.update(nameSnapshot, json);
+            }
+            banner.success("模板已保存：" + name);
+            uiLog.info("模板已保存: " + name);
         });
     }
 
     private void newTemplate() {
-        TextInputDialog dialog = new TextInputDialog("新模板");
+        boolean printTemplate = outputMode == OutputMode.LABEL;
+        String suggestedName = "新模板";
+        if (printTemplate) {
+            try {
+                suggestedName = PrintTemplateName.nextName(repo.findAll());
+            } catch (IllegalStateException e) {
+                suggestedName = "R";
+            }
+        }
+        TextInputDialog dialog = new TextInputDialog(suggestedName);
         dialog.setTitle("新建模板");
-        dialog.setHeaderText("请输入模板名称");
+        dialog.setHeaderText(printTemplate ? PrintTemplateName.FORMAT_HINT : "请输入模板名称");
         dialog.showAndWait().ifPresent(rawName -> {
             String name = rawName.trim();
+            if (printTemplate && !validatePrintName(name)) {
+                return;
+            }
             if (name.isEmpty()) {
                 banner.fail("模板名称不能为空");
                 return;
             }
             startTask("正在创建模板…", () -> {
-                String initialDesign = outputMode == OutputMode.LASER
-                        ? "{\"version\":1,\"widthMm\":100,\"heightMm\":100,\"pen\":0,\"elements\":[]}"
-                        : "{\"version\":1,\"dpi\":600,\"widthMm\":60,\"heightMm\":40,\"elements\":[]}";
-                repo.insert(name, initialDesign, false);
+                if (printTemplate) {
+                    ObjectNode initialDesign = MAPPER.createObjectNode().put("name", name).put("version", 1)
+                            .put("dpi", 600).put("widthMm", 60).put("heightMm", 40);
+                    initialDesign.putArray("elements");
+                    repo.insertPrintTemplate(name, initialDesign.toString());
+                } else {
+                    repo.insert(name, "{\"version\":1,\"widthMm\":100,\"heightMm\":100,\"pen\":0,\"elements\":[]}", false);
+                }
                 Platform.runLater(() -> {
                     currentName = name;
                     reloadList();
@@ -541,6 +645,16 @@ public class DesignerPanel {
                 uiLog.info("模板已创建: " + name);
             });
         });
+    }
+
+    private boolean validatePrintName(String name) {
+        try {
+            PrintTemplateName.requireRecipe(name);
+            return true;
+        } catch (IllegalArgumentException e) {
+            banner.fail(e.getMessage());
+            return false;
+        }
     }
 
     private void deleteTemplate() {
